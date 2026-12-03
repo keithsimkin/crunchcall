@@ -22,3 +22,6 @@ verify_jwt = false
 
 [functions.mcp-hosted]
 verify_jwt = false
+
+[functions.calendar-bot]
+verify_jwt = false
