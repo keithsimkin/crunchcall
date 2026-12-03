@@ -10,3 +10,6 @@ verify_jwt = false
 
 [functions.meetings]
 verify_jwt = false
+
+[functions.bot]
+verify_jwt = false
