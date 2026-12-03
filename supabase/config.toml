@@ -7,3 +7,6 @@ verify_jwt = false
 
 [functions.billing]
 verify_jwt = false
+
+[functions.meetings]
+verify_jwt = false
