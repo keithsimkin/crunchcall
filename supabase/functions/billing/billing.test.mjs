@@ -20,6 +20,11 @@ function env(material) {
     ANNOTATED_LICENSE_PRIVATE_KEY: material.privateKey,
     DODO_PAYMENTS_API_KEY: 'dodo_test_key',
     DODO_PAYMENTS_PRODUCT_ID: 'pdt_unlock1',
+    DODO_UNLOCK1_PRODUCT_ID: 'pdt_unlock1',
+    DODO_UNLOCK2_PRODUCT_ID: 'pdt_unlock2',
+    DODO_UNLOCK3_PRODUCT_ID: 'pdt_unlock3',
+    DODO_PRO_MONTHLY_PRODUCT_ID: 'pdt_pro_monthly',
+    DODO_PRO_ANNUAL_PRODUCT_ID: 'pdt_pro_annual',
     DODO_PAYMENTS_WEBHOOK_KEY: SECRET,
     DODO_PAYMENTS_ENV: 'test',
     RESEND_API_KEY: '',
@@ -55,12 +60,18 @@ test('checkout sends the signed-in buyer to dodo once, then to the account', asy
   const first = await handleBilling(
     new Request('https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/billing/api/checkout', {
       method: 'POST',
-      headers: { authorization: 'Bearer buyer-token' },
+      headers: { authorization: 'Bearer buyer-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ plan: 'unlock1' }),
     }),
     env(material),
     { store, fetchImpl, now: () => NOW },
   )
-  expect(await first.json()).toEqual({ ok: true, next: 'checkout', url: 'https://test.checkout.dodopayments.com/session/cks_1' })
+  expect(await first.json()).toEqual({
+    ok: true,
+    next: 'checkout',
+    url: 'https://test.checkout.dodopayments.com/session/cks_1',
+    plan: 'unlock1',
+  })
   expect(checkout.body.customer.email).toBe('buyer@example.com')
   expect(checkout.body.metadata.user_id).toBe('user_1')
   expect(JSON.stringify(checkout.body)).not.toContain('dodo_test_key')
@@ -167,4 +178,87 @@ test('the account can free a seat on its own key only', async () => {
   )
   expect(await removed.json()).toEqual({ ok: true })
   expect((await store.account('buyer@example.com')).activations).toEqual([])
+})
+
+test('pro checkout stores subscription and exposes hasPro on account', async () => {
+  const material = keys()
+  const store = createMemoryBilling()
+  let checkout
+  const fetchImpl = async (url, init) => {
+    checkout = { url, body: JSON.parse(init.body) }
+    return Response.json({ checkout_url: 'https://test.checkout.dodopayments.com/session/cks_pro' })
+  }
+  const started = await handleBilling(
+    new Request('https://annotated.click/api/checkout', {
+      method: 'POST',
+      headers: { authorization: 'Bearer buyer-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ plan: 'pro' }),
+    }),
+    env(material),
+    { store, fetchImpl, now: () => NOW },
+  )
+  expect(await started.json()).toEqual({
+    ok: true,
+    next: 'checkout',
+    url: 'https://test.checkout.dodopayments.com/session/cks_pro',
+    plan: 'pro_monthly',
+  })
+  expect(checkout.body.product_cart[0].product_id).toBe('pdt_pro_monthly')
+  expect(checkout.body.metadata.plan).toBe('pro_monthly')
+
+  const body = JSON.stringify({
+    type: 'payment.succeeded',
+    data: {
+      payment_id: 'pay_pro_1',
+      subscription_id: 'sub_pro_1',
+      customer: { customer_id: 'cus_pro', email: 'buyer@example.com' },
+      product_cart: [{ product_id: 'pdt_pro_monthly', quantity: 1 }],
+      metadata: { product: 'annotated', email: 'buyer@example.com', user_id: 'user_1', plan: 'pro_monthly' },
+      current_period_end: NOW + 2_592_000,
+    },
+  })
+  const hooked = await handleBilling(
+    new Request('https://annotated.click/dodo/webhook', {
+      method: 'POST',
+      headers: sign(body),
+      body,
+    }),
+    env(material),
+    { store, now: () => NOW },
+  )
+  expect(await hooked.text()).toBe('ok')
+  const account = await handleBilling(
+    new Request('https://annotated.click/api/account', { headers: { authorization: 'Bearer buyer-token' } }),
+    env(material),
+    { store, now: () => NOW },
+  )
+  const payload = await account.json()
+  expect(payload.hasPro).toBe(true)
+  expect(payload.entitlements).toEqual({ unlock: false, bot: true, sync: true })
+  expect(payload.pro?.plan).toBe('pro_monthly')
+})
+
+test('unlock2 webhook sets max_devices to two', async () => {
+  const material = keys()
+  const store = createMemoryBilling()
+  const body = JSON.stringify({
+    type: 'payment.succeeded',
+    data: {
+      payment_id: 'pay_unlock2',
+      customer: { customer_id: 'cus_2', email: 'buyer@example.com' },
+      product_cart: [{ product_id: 'pdt_unlock2', quantity: 1 }],
+      metadata: { product: 'annotated', email: 'buyer@example.com', user_id: 'user_1', plan: 'unlock2' },
+    },
+  })
+  const response = await handleBilling(
+    new Request('https://annotated.click/dodo/webhook', {
+      method: 'POST',
+      headers: sign(body),
+      body,
+    }),
+    env(material),
+    { store, now: () => NOW },
+  )
+  expect(response.status).toBe(200)
+  expect((await store.getOrder('pay_unlock2')).maxDevices).toBe(2)
 })

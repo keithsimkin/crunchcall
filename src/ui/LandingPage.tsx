@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LogoMark } from './icons'
 import { ACCOUNT_URL, BUY_URL } from './useLicense'
+import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
 
 type Surface = 'list' | 'live' | 'settings'
@@ -101,72 +102,40 @@ function CompareMark({ yes, us }: { yes: boolean; us?: boolean }) {
   )
 }
 
-const plans: {
-  id: string
-  name: string
-  price: string
-  cadence: string
-  blurb: string
-  cta: string
-  surface: Surface
-  featured: boolean
-  recommend?: string
-  items: string[]
-}[] = [
-  {
-    id: 'local',
-    name: 'Local',
-    price: 'Free',
-    cadence: 'on this PC',
-    blurb: 'Notes for the calls you take, with no account and no bot.',
-    cta: 'Open the app',
-    surface: 'list',
-    featured: false,
-    items: [
-      'Capture on this PC, with no guest in the meeting',
-      'On-device transcription',
-      'Local summaries and action items',
-      'Ask across your notes (local search)',
-      'Searchable history',
-      'No account required',
-    ],
-  },
-  {
-    id: 'unlock',
-    name: 'Unlock',
-    price: '$35',
-    cadence: 'one time',
-    blurb: 'The full notepad, including coaching while the call is still open.',
-    cta: 'Buy the unlock',
-    surface: 'list',
-    featured: true,
-    recommend: 'Recommended if the calls are the job',
-    items: [
-      'Everything in Local',
-      'Live coaching overlay',
-      'Screen-share-safe cues',
-      'Markdown export of the notes',
-      '$35 one-time payment, no subscription',
-    ],
-  },
-  {
-    id: 'byok',
-    name: 'Your key',
-    price: 'Optional',
-    cadence: 'text only',
-    blurb: 'Bring Claude or OpenAI when you want a bigger model for the notes and for Ask.',
-    cta: 'Set up a key',
-    surface: 'settings',
-    featured: false,
-    items: [
-      'Your Claude or OpenAI key',
-      'Used for text, never for audio',
-      'Richer Ask answers from your notes',
-      'Audio still stays on the device',
-      'Keys stay in Windows Credential Manager',
-      'Off unless you turn it on',
-    ],
-  },
+const byokPlan = {
+  id: 'byok',
+  name: 'Your key',
+  price: 'Optional',
+  cadence: 'text only',
+  blurb: 'Bring Claude or OpenAI when you want a bigger model for the notes and for Ask.',
+  cta: 'Set up a key',
+  surface: 'settings' as Surface,
+  featured: false,
+  items: [
+    'Your Claude or OpenAI key',
+    'Used for text, never for audio',
+    'Richer Ask answers from your notes',
+    'Audio still stays on the device',
+    'Keys stay in Windows Credential Manager',
+    'Off unless you turn it on',
+  ],
+}
+
+const plans = [
+  ...PRICING_TIERS.map((tier) => ({
+    id: tier.id,
+    name: tier.name,
+    price: tier.price,
+    cadence: tier.cadence,
+    blurb: tier.blurb,
+    cta: tier.cta,
+    surface: 'list' as Surface,
+    featured: tier.featured,
+    recommend: tier.recommend,
+    checkoutPlan: tier.checkoutPlan,
+    items: tier.items,
+  })),
+  byokPlan,
 ]
 
 export function LandingPage({ onOpenApp }: LandingPageProps) {
@@ -545,7 +514,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 </tr>
                 <tr>
                   <th scope="row">How you pay</th>
-                  <td className="is-us">$35 once</td>
+                  <td className="is-us">Unlock once or Pro sub</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
@@ -562,9 +531,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-pricing lp-reveal" id="pricing" aria-labelledby="pricing-title">
           <Kicker>Pricing</Kicker>
-          <h2 id="pricing-title">A notepad you buy once.</h2>
+          <h2 id="pricing-title">Local free. Unlock once. Pro when you need the account.</h2>
           <p className="lp-sub">
-            Local notes need no account. Coaching and Markdown export are a $35 one-time payment. The installer is signed, and the app checks the license on this PC.
+            Local notes need no account. Unlock is a one-time Dodo payment for coaching and export on this PC (1, 2, or 3 machine SKUs). Pro is a
+            subscription placeholder for sync and bot entitlements — those features are not in the app yet.
           </p>
           <div className="lp-plans">
             {plans.map((plan) => (
@@ -580,8 +550,12 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   type="button"
                   className="lp-btn lp-plan-cta"
                   onClick={() => {
-                    if (plan.id === 'unlock') {
-                      window.open(BUY_URL, '_blank', 'noopener,noreferrer')
+                    if (plan.id === 'unlock' || plan.id === 'pro') {
+                      const target =
+                        'checkoutPlan' in plan && plan.checkoutPlan
+                          ? buyUrl(plan.checkoutPlan as CheckoutPlanId)
+                          : BUY_URL
+                      window.open(target, '_blank', 'noopener,noreferrer')
                       return
                     }
                     onOpenApp(plan.surface)

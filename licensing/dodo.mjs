@@ -61,12 +61,15 @@ export async function verifyDodoSignature(rawBody, headers, secret, nowSeconds) 
   })
 }
 
+const HANDLED_EVENTS = new Set(['payment.succeeded', 'subscription.active', 'subscription.canceled', 'subscription.updated'])
+
 export async function readDodoEvent(rawBody, headers, secret, nowSeconds) {
   if (!(await verifyDodoSignature(rawBody, headers, secret, nowSeconds))) return { ok: false, reason: 'signature' }
   try {
     const event = JSON.parse(rawBody)
-    if (!event || event.type !== 'payment.succeeded' || !event.data) return { ok: true, ignore: true }
-    return { ok: true, payment: event.data }
+    if (!event || !HANDLED_EVENTS.has(event.type) || !event.data) return { ok: true, ignore: true }
+    if (event.type === 'payment.succeeded') return { ok: true, kind: 'payment', payment: event.data }
+    return { ok: true, kind: 'subscription', type: event.type, subscription: event.data }
   } catch {
     return { ok: false, reason: 'body' }
   }
@@ -78,31 +81,44 @@ export function emailFromDodoPayment(payment) {
   return ''
 }
 
-export function dodoCheckoutBody({ productId, email, userId, returnUrl, cancelUrl }) {
+export function dodoCheckoutBody({ productId, email, userId, returnUrl, cancelUrl, plan = '' }) {
   return {
     product_cart: [{ product_id: productId, quantity: 1 }],
     customer: { email },
     return_url: returnUrl,
     cancel_url: cancelUrl,
-    metadata: { product: PRODUCT, email, user_id: userId || '' },
+    metadata: { product: PRODUCT, email, user_id: userId || '', plan: plan || '' },
   }
 }
 
-export function planDodoLicense({ paymentId, email, existingPayment, owned }) {
+export function planDodoLicense({ paymentId, email, existingPayment, owned, maxDevices = 1, allowStack = false }) {
   if (existingPayment && existingPayment.license) return { action: 'replay', record: existingPayment }
-  if (owned && owned.license && !isAppsumoOrder(owned.order)) return { action: 'already', record: owned }
+  if (!allowStack && owned && owned.license && !isAppsumoOrder(owned.order)) return { action: 'already', record: owned }
   return {
     action: 'issue',
     orderId: paymentId,
     email,
-    maxDevices: 1,
+    maxDevices: maxDevices > 0 ? maxDevices : 1,
   }
 }
 
 export function paymentMatchesProduct(payment, productId) {
-  if (!payment || typeof payment !== 'object') return false
+  if (!payment || typeof payment !== 'object' || !productId) return false
   const metadata = payment.metadata && typeof payment.metadata === 'object' ? payment.metadata : null
   if (metadata && metadata.product && metadata.product !== PRODUCT) return false
   const cart = Array.isArray(payment.product_cart) ? payment.product_cart : []
   return cart.some((item) => item && item.product_id === productId)
+}
+
+export function paymentMatchesCatalog(payment, productIds) {
+  const list = Array.isArray(productIds) ? productIds : []
+  if (!list.length) return false
+  return list.some((id) => paymentMatchesProduct(payment, id))
+}
+
+export function subscriptionIdFromPayment(payment) {
+  if (!payment || typeof payment !== 'object') return ''
+  if (typeof payment.subscription_id === 'string' && payment.subscription_id) return payment.subscription_id
+  if (typeof payment.payment_id === 'string' && payment.payment_id) return `paysub_${payment.payment_id}`
+  return ''
 }

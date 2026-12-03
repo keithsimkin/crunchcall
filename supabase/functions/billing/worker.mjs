@@ -3,11 +3,23 @@ import {
   dodoApiBase,
   dodoCheckoutBody,
   emailFromDodoPayment,
-  paymentMatchesProduct,
+  paymentMatchesCatalog,
   planDodoLicense,
   readDodoEvent,
+  subscriptionIdFromPayment,
   validDodoProductId,
 } from '../../../licensing/dodo.mjs'
+import {
+  accountEntitlements,
+  catalogProductIds,
+  isProPlan,
+  maxDevicesForUnlockPlan,
+  normalizeCheckoutPlanId,
+  planFromPaymentMetadata,
+  planIdFromProductId,
+  productIdForPlan,
+  productIdFromPayment,
+} from '../../../licensing/plans.mjs'
 import { issueLicenseToken, normalizeEmail } from '../redeem/sign.mjs'
 
 const ORIGIN = 'https://annotated.click'
@@ -118,7 +130,7 @@ export function createSupabaseBilling({ url, serviceKey, fetchImpl }) {
           claimed: true,
           customer_id: record.customerId || '',
           issued: record.issued,
-          max_devices: 1,
+          max_devices: record.maxDevices == null ? 1 : record.maxDevices,
           user_id: record.userId || null,
         }),
       })
@@ -130,7 +142,39 @@ export function createSupabaseBilling({ url, serviceKey, fetchImpl }) {
       }
       return saved
     },
-    async account(email) {
+    async activeProSubscription(email) {
+      const rows = await rest(
+        `billing_subscriptions?email=eq.${encodeURIComponent(email)}&status=eq.active&select=subscription_id,email,user_id,plan_id,status,period_end,updated_at&order=updated_at.desc&limit=1`,
+      )
+      const row = Array.isArray(rows) ? rows[0] : null
+      if (!row) return null
+      return {
+        subscriptionId: row.subscription_id,
+        email: row.email,
+        userId: row.user_id || '',
+        planId: row.plan_id,
+        status: row.status,
+        periodEnd: row.period_end,
+        updatedAt: Number(row.updated_at) || 0,
+      }
+    },
+    async saveProSubscription(record) {
+      await rest('billing_subscriptions?on_conflict=subscription_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          subscription_id: record.subscriptionId,
+          email: record.email,
+          user_id: record.userId || null,
+          plan_id: record.planId,
+          status: record.status,
+          period_end: record.periodEnd,
+          updated_at: record.updatedAt,
+        }),
+      })
+      return record
+    },
+    async account(email, nowSeconds) {
       const orders = await rest(`license_orders?email=eq.${encodeURIComponent(email)}&select=order_id,email,license,issued,max_devices&order=issued.desc`)
       const list = Array.isArray(orders) ? orders : []
       const ids = list.map((row) => row.order_id).filter(Boolean)
@@ -140,7 +184,8 @@ export function createSupabaseBilling({ url, serviceKey, fetchImpl }) {
         const rows = await rest(`license_activations?order_id=in.(${filter})&select=order_id,device_id,device_label,activated_at,last_seen_at`)
         activations = Array.isArray(rows) ? rows : []
       }
-      return {
+      const subscription = await this.activeProSubscription(email)
+      const shaped = {
         orders: list.map((row) => ({
           order: row.order_id,
           email: row.email,
@@ -155,7 +200,9 @@ export function createSupabaseBilling({ url, serviceKey, fetchImpl }) {
           activatedAt: row.activated_at,
           lastSeenAt: row.last_seen_at,
         })),
+        subscription,
       }
+      return { ...shaped, ...accountEntitlements({ orders: shaped.orders, subscription, nowSeconds }) }
     },
     async deactivate({ orderId, email, deviceId }) {
       const response = await fetchFn(`${root}/rest/v1/rpc/deactivate_license_device`, {
@@ -173,6 +220,8 @@ export function createSupabaseBilling({ url, serviceKey, fetchImpl }) {
 export function createMemoryBilling(seed = []) {
   const orders = new Map(seed.map((row) => [row.order, { ...row }]))
   const activations = []
+  /** @type {Map<string, object>} */
+  const subscriptions = new Map()
   return {
     async userFromToken(token) {
       if (token === 'buyer-token') return { id: 'user_1', email: 'buyer@example.com' }
@@ -190,16 +239,29 @@ export function createMemoryBilling(seed = []) {
     async saveOrder(record) {
       const existing = orders.get(record.order)
       if (existing) return existing
-      const saved = { ...record, maxDevices: 1 }
+      const saved = { ...record, maxDevices: record.maxDevices == null ? 1 : record.maxDevices }
       orders.set(record.order, saved)
       return saved
     },
-    async account(email) {
+    async activeProSubscription(email) {
+      for (const row of subscriptions.values()) {
+        if (row.email === email && row.status === 'active') return row
+      }
+      return null
+    },
+    async saveProSubscription(record) {
+      subscriptions.set(record.subscriptionId, { ...record })
+      return record
+    },
+    async account(email, nowSeconds) {
       const owned = [...orders.values()].filter((row) => row.email === email)
-      return {
+      const subscription = await this.activeProSubscription(email)
+      const shaped = {
         orders: owned,
         activations: activations.filter((row) => owned.some((order) => order.order === row.order)),
+        subscription,
       }
+      return { ...shaped, ...accountEntitlements({ orders: shaped.orders, subscription, nowSeconds }) }
     },
     async deactivate({ orderId, email, deviceId }) {
       const order = orders.get(orderId)
@@ -238,9 +300,16 @@ export async function handleBilling(request, env, overrides = {}) {
   if (path === '/api/checkout' && request.method === 'POST') {
     const user = await store.userFromToken(bearer(request))
     if (!user) return json({ ok: false, reason: 'auth' }, 401)
-    const owned = await store.ownedDodo(user.email)
-    if (owned && owned.license) return json({ ok: true, next: 'account' })
-    const productId = env.DODO_PAYMENTS_PRODUCT_ID || ''
+    const body = await readJson(request)
+    const planId = normalizeCheckoutPlanId(body.value && body.value.plan)
+    if (isProPlan(planId)) {
+      const active = await store.activeProSubscription(user.email)
+      if (active) return json({ ok: true, next: 'account' })
+    } else if (planId === 'unlock1') {
+      const owned = await store.ownedDodo(user.email)
+      if (owned && owned.license) return json({ ok: true, next: 'account' })
+    }
+    const productId = productIdForPlan(planId, env)
     const apiKey = env.DODO_PAYMENTS_API_KEY || ''
     if (!apiKey || !validDodoProductId(productId)) return json({ ok: false, reason: 'unavailable' }, 503)
     const response = await fetchImpl(`${dodoApiBase(env.DODO_PAYMENTS_ENV)}/checkouts`, {
@@ -252,6 +321,7 @@ export async function handleBilling(request, env, overrides = {}) {
         userId: user.id,
         returnUrl: `${ORIGIN}/account`,
         cancelUrl: `${ORIGIN}/buy`,
+        plan: planId,
       })),
     })
     const payload = await response.json().catch(() => null)
@@ -259,8 +329,8 @@ export async function handleBilling(request, env, overrides = {}) {
       log('checkout', { ok: false, reason: 'dodo' })
       return json({ ok: false, reason: 'unavailable' }, 502)
     }
-    log('checkout', { ok: true })
-    return json({ ok: true, next: 'checkout', url: payload.checkout_url })
+    log('checkout', { ok: true, plan: planId })
+    return json({ ok: true, next: 'checkout', url: payload.checkout_url, plan: planId })
   }
 
   if (path === '/dodo/webhook' && request.method === 'POST') {
@@ -271,15 +341,62 @@ export async function handleBilling(request, env, overrides = {}) {
       signature: request.headers.get('webhook-signature') || '',
     }, env.DODO_PAYMENTS_WEBHOOK_KEY || '', now)
     if (!event.ok) return text('invalid', 400)
-    if (event.ignore || !event.payment) return text('ok')
-    const productId = env.DODO_PAYMENTS_PRODUCT_ID || ''
-    if (!paymentMatchesProduct(event.payment, productId)) return text('ok')
+    if (event.ignore) return text('ok')
+    const catalogIds = catalogProductIds(env)
+    if (event.kind === 'subscription' && event.subscription) {
+      const sub = event.subscription
+      const email = typeof sub.customer?.email === 'string' ? sub.customer.email.trim().toLowerCase() : emailFromDodoPayment(sub)
+      const subscriptionId = typeof sub.subscription_id === 'string' ? sub.subscription_id : ''
+      const cartProduct = productIdFromPayment(sub) || (typeof sub.product_id === 'string' ? sub.product_id : '')
+      const planId = planIdFromProductId(cartProduct, env) || planFromPaymentMetadata(sub)
+      if (!email || !subscriptionId || !isProPlan(planId)) return text('ok')
+      const status = event.type === 'subscription.canceled' ? 'canceled' : 'active'
+      const periodEnd = typeof sub.current_period_end === 'number' ? sub.current_period_end : null
+      const metadata = sub.metadata && typeof sub.metadata === 'object' ? sub.metadata : {}
+      const userId = typeof metadata.user_id === 'string' ? metadata.user_id : ''
+      await store.saveProSubscription({
+        subscriptionId,
+        email,
+        userId,
+        planId,
+        status,
+        periodEnd,
+        updatedAt: now,
+      })
+      log('webhook', { ok: true, action: 'subscription', status })
+      return text('ok')
+    }
+    if (!event.payment) return text('ok')
+    if (!paymentMatchesCatalog(event.payment, catalogIds)) return text('ok')
+    const paymentProductId = productIdFromPayment(event.payment)
+    const planId = planIdFromProductId(paymentProductId, env) || planFromPaymentMetadata(event.payment)
+    if (isProPlan(planId)) {
+      const email = emailFromDodoPayment(event.payment)
+      const subscriptionId = subscriptionIdFromPayment(event.payment)
+      if (!email || !subscriptionId) return text('retry', 500)
+      const metadata = event.payment.metadata && typeof event.payment.metadata === 'object' ? event.payment.metadata : {}
+      const userId = typeof metadata.user_id === 'string' ? metadata.user_id : ''
+      const periodEnd = typeof event.payment.current_period_end === 'number' ? event.payment.current_period_end : now + 30 * 86400
+      await store.saveProSubscription({
+        subscriptionId,
+        email,
+        userId,
+        planId,
+        status: 'active',
+        periodEnd,
+        updatedAt: now,
+      })
+      log('webhook', { ok: true, action: 'pro', plan: planId })
+      return text('ok')
+    }
     const email = emailFromDodoPayment(event.payment)
     const paymentId = typeof event.payment.payment_id === 'string' ? event.payment.payment_id : ''
     if (!email || !paymentId) return text('retry', 500)
     const existing = await store.getOrder(paymentId)
     const owned = existing ? null : await store.ownedDodo(email)
-    const plan = planDodoLicense({ paymentId, email, existingPayment: existing, owned })
+    const maxDevices = maxDevicesForUnlockPlan(planId)
+    const allowStack = planId !== 'unlock1'
+    const plan = planDodoLicense({ paymentId, email, existingPayment: existing, owned, maxDevices, allowStack })
     if (plan.action !== 'issue') {
       log('webhook', { ok: true, action: plan.action })
       return text('ok')
@@ -302,17 +419,17 @@ export async function handleBilling(request, env, overrides = {}) {
       userId,
       customerId,
       issued: now,
-      maxDevices: 1,
+      maxDevices,
     })
     const mailed = await sendLicenseEmail({ to: email, license: saved.license, env, fetchImpl })
-    log('webhook', { ok: true, action: 'issue', mailed: mailed.ok === true })
+    log('webhook', { ok: true, action: 'issue', mailed: mailed.ok === true, plan: planId, maxDevices })
     return text('ok')
   }
 
   if (path === '/api/account' && request.method === 'GET') {
     const user = await store.userFromToken(bearer(request))
     if (!user) return json({ ok: false, reason: 'auth' }, 401)
-    const account = await store.account(user.email)
+    const account = await store.account(user.email, now)
     return json({ ok: true, email: user.email, ...account })
   }
 

@@ -1,17 +1,31 @@
-# Buy Unlock
+# Buy Unlock & Pro
 
 annotated.click is the Netlify site. Purchase, the account, and the Dodo webhook run as one Supabase Edge Function, `billing`. The pages themselves are part of the Vite build.
 
+## Plan matrix
+
+| Plan | Kind | Dodo env var | What it does |
+| --- | --- | --- | --- |
+| Local | Free | — | Notes on this PC, no account |
+| Unlock · 1 PC | One-time | `DODO_UNLOCK1_PRODUCT_ID` (falls back to `DODO_PAYMENTS_PRODUCT_ID`) | License key, `max_devices = 1` |
+| Unlock · 2 PCs | One-time | `DODO_UNLOCK2_PRODUCT_ID` | License key, `max_devices = 2` |
+| Unlock · 3 PCs | One-time | `DODO_UNLOCK3_PRODUCT_ID` | License key, `max_devices = 3` |
+| Pro · monthly | Subscription | `DODO_PRO_MONTHLY_PRODUCT_ID` | Row in `billing_subscriptions`; `hasPro` on `/api/account` |
+| Pro · annual | Subscription | `DODO_PRO_ANNUAL_PRODUCT_ID` | Same as monthly |
+
+Live Dodo product ids are unknown until you create them in the dashboard. Use placeholder `pdt_…` values in Supabase secrets and swap when SKUs exist. Pro entitlements (`entitlements.bot`, `entitlements.sync`) are API flags only — Recall and meeting sync are **not** implemented.
+
 ## What the buyer does
 
-1. Click Purchase. The landing button opens `https://annotated.click/buy`.
-2. Enter an email. Supabase Auth sends a magic link back to `https://annotated.click/buy`. There is no password.
-3. After the link, the page calls `POST /api/checkout`. If this email already has a Dodo license, it opens `/account` instead of charging again.
-4. Otherwise Dodo Checkout opens with that email and the Auth user id in metadata.
-5. Dodo posts `payment.succeeded` to `https://annotated.click/dodo/webhook`. The function checks the webhook signature, issues one `annotated1` key, stores it on `license_orders` with `max_devices = 1`, and emails it when mail is configured.
-6. `/account` lists every key for that email, including AppSumo codes, with copy buttons, a Windows download link, and a deactivate control for each PC.
+1. Click Purchase (landing) or open `https://annotated.click/buy?plan=unlock1` (or `pro`, `pro_annual`, `unlock2`, `unlock3`).
+2. Enter an email. Supabase Auth sends a magic link back to `/buy`. There is no password.
+3. Pick a SKU on `/buy`, then `POST /api/checkout` with `{ "plan": "unlock1" }` (default `unlock1` when omitted).
+4. For **Unlock · 1 PC**, if this email already has a Dodo license, checkout returns `next: "account"` instead of charging again. Pro skips checkout when an active subscription exists. Unlock · 2/3 PCs can checkout again (separate orders).
+5. Dodo Checkout opens with plan id in metadata.
+6. Dodo posts `payment.succeeded` (and optionally `subscription.*`) to `https://annotated.click/dodo/webhook`. Unlock payments issue an `annotated1` key on `license_orders`. Pro payments upsert `billing_subscriptions`.
+7. `/account` lists keys and shows `hasPro` / `entitlements` from the billing function.
 
-A Dodo account has one license key. AppSumo codes are extra rows. Each of those keys is one Windows PC (`max_devices = 1`). Older Dodo rows with `max_devices` null stay unlimited. A new Dodo key asks the license API to record this PC. If that call cannot reach the server, the key still unlocks this PC. A second PC is refused once the first activation is on file.
+AppSumo codes stay separate rows. Each key is tied to `max_devices` on the order. Older rows with `max_devices` null stay unlimited.
 
 ## Download
 
@@ -30,7 +44,12 @@ supabase link --project-ref nnanwekmhkxcwxrbhtld
 supabase db push
 supabase secrets set \
   DODO_PAYMENTS_API_KEY=… \
-  DODO_PAYMENTS_PRODUCT_ID=pdt_… \
+  DODO_PAYMENTS_PRODUCT_ID=pdt_unlock1_placeholder… \
+  DODO_UNLOCK1_PRODUCT_ID=pdt_unlock1_placeholder… \
+  DODO_UNLOCK2_PRODUCT_ID=pdt_unlock2_placeholder… \
+  DODO_UNLOCK3_PRODUCT_ID=pdt_unlock3_placeholder… \
+  DODO_PRO_MONTHLY_PRODUCT_ID=pdt_pro_monthly_placeholder… \
+  DODO_PRO_ANNUAL_PRODUCT_ID=pdt_pro_annual_placeholder… \
   DODO_PAYMENTS_WEBHOOK_KEY=whsec_… \
   DODO_PAYMENTS_ENV=live \
   RESEND_API_KEY=… \
@@ -40,7 +59,7 @@ supabase functions deploy billing
 
 `ANNOTATED_LICENSE_PRIVATE_KEY` is already the redeem function's signing key. Set it on the project if it is not there yet. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected. `verify_jwt` is false because Dodo cannot send a Supabase JWT. Checkout and account routes check the user token themselves.
 
-In the Dodo dashboard, the webhook URL is `https://annotated.click/dodo/webhook` and the event is `payment.succeeded`.
+In the Dodo dashboard, the webhook URL is `https://annotated.click/dodo/webhook` and the events are `payment.succeeded` plus any `subscription.*` events you enable for Pro.
 
 In Supabase Auth, set the site URL to `https://annotated.click` and add redirect URLs:
 
@@ -55,3 +74,19 @@ On the Netlify site `bespoke-cactus-bc1032`, set `VITE_SUPABASE_URL` to `https:/
 - `/api/account` and `/api/account/*` → `.../functions/v1/billing/api/account`
 - `/dodo/webhook` → `.../functions/v1/billing/dodo/webhook`
 - `/buy` and `/account` → `/index.html`
+
+### `/api/account` shape (additions)
+
+```json
+{
+  "ok": true,
+  "email": "buyer@example.com",
+  "hasPro": false,
+  "entitlements": { "unlock": true, "bot": false, "sync": false },
+  "pro": null,
+  "orders": [],
+  "activations": []
+}
+```
+
+When Pro is active, `hasPro` is true and `entitlements.bot` / `entitlements.sync` are true (placeholders until product work ships).
