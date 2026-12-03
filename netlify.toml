@@ -54,6 +54,18 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/api/bot/schedule"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/schedule"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/bot/webhook"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/webhook"
+status = 200
+force = true
+
+[[redirects]]
 from = "/buy"
 to = "/index.html"
 status = 200
