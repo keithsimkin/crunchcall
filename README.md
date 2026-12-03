@@ -1,8 +1,8 @@
 # annotated
 
-**Annotate every call.** Local-first AI notepad for meetings, at [annotated.click](https://annotated.click). Speech and notes stay on this PC unless you pick a cloud engine. Dictate in the app with the same speech model you use on the call, or hand the text over from Willow and the other dictation apps.
+**Annotate every call.** Local-first AI notepad for meetings, at [annotated.click](https://annotated.click). Speech and notes stay on this PC unless you pick a cloud engine or sign in for **Pro** (optional cloud sync and a calendar **meeting bot** — Circleback-class path; see [`docs/CIRCLEBACK_PARITY.md`](docs/CIRCLEBACK_PARITY.md)). Dictate in the app with the same speech model you use on the call, or hand the text over from Willow and the other dictation apps.
 
-annotated sits between [MeetMouse](https://meetmouse.com/) (on-device privacy + live coaching) and [Granola](https://www.granola.ai/) (polish, memory, shareable notes). No bot joins your call.
+annotated sits between [MeetMouse](https://meetmouse.com/) (on-device privacy + live coaching) and [Granola](https://www.granola.ai/) / [Circleback](https://www.circleback.ai/) (polish, memory, shareable notes, optional bot join). **Local** mode never adds a bot; **Cloud + Bot** is opt-in when you want it.
 
 ## Name
 
@@ -53,7 +53,7 @@ The scaffold ships clickable versions of the three things that make a note worth
 
 ## Product north star
 
-1. Capture meeting audio without inviting a bot
+1. Capture meeting audio on the PC by default (bot join only on the optional Pro / Cloud path)
 2. Transcribe and summarize on-device by default
 3. Nudge you *during* the call when it still matters
 4. Leave every meeting with notes, owners, and next steps

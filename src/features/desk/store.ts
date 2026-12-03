@@ -158,6 +158,61 @@ async function createLiveMeetingNow(title?: string): Promise<EngineMeeting> {
   return meeting
 }
 
+export type MeetingBundle = {
+  meeting: EngineMeeting
+  notes: EngineNotes | null
+  utterances: EngineUtterance[]
+  actions: EngineAction[]
+}
+
+async function meetingBundle(meeting: EngineMeeting): Promise<MeetingBundle> {
+  if (engineAvailable()) {
+    const [notesWrap, utteranceWrap, actionWrap] = await Promise.all([
+      engineOk('notes.get', { meetingId: meeting.id }),
+      engineOk('utterances.list', { meetingId: meeting.id }),
+      engineOk('actions.list', { meetingId: meeting.id }),
+    ])
+    const notes =
+      notesWrap && typeof notesWrap === 'object' && 'notes' in notesWrap
+        ? ((notesWrap as { notes: EngineNotes | null }).notes ?? null)
+        : null
+    return {
+      meeting,
+      notes,
+      utterances: listOf<EngineUtterance>(utteranceWrap, 'utterances'),
+      actions: listOf<EngineAction>(actionWrap, 'items'),
+    }
+  }
+  const desk = readLocal()
+  return {
+    meeting,
+    notes: desk.notes[meeting.id] ?? null,
+    utterances: desk.utterances[meeting.id] ?? [],
+    actions: desk.actions[meeting.id] ?? [],
+  }
+}
+
+/** Most recently finished meeting on this PC (not live). */
+export async function readLastFinishedMeeting(): Promise<MeetingBundle | null> {
+  if (engineAvailable()) {
+    const listed = await engineOk('meetings.list')
+    const meetings = listOf<EngineMeeting>(listed, 'meetings')
+    const finished = meetings
+      .filter((item) => item.status !== 'live' && item.status !== 'processing')
+      .sort((a, b) => (b.endedAt ?? b.updatedAt) - (a.endedAt ?? a.updatedAt))
+    const pick = finished[0]
+    if (!pick) return null
+    return meetingBundle(pick)
+  }
+  const desk = readLocal()
+  const finished = desk.meetings
+    .filter((item) => item.status !== 'live' && item.status !== 'processing')
+    .sort((a, b) => (b.endedAt ?? b.updatedAt) - (a.endedAt ?? a.updatedAt))
+  const pick = finished[0]
+  if (!pick) return null
+  return meetingBundle(pick)
+}
+
 export async function readMeeting(id: string): Promise<EngineMeeting | null> {
   if (engineAvailable()) {
     const result = await engineOk('meetings.get', { id })

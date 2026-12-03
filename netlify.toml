@@ -74,6 +74,42 @@ status = 302
 force = true
 
 [[redirects]]
+from = "/api/bot/schedule"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/schedule"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/bot/webhook"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/webhook"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/imports"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/imports/api/imports"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/imports/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/imports/api/imports/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/mcp-hosted"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted"
+status = 200
+force = true
+
+[[redirects]]
+from = "/mcp-hosted/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/buy"
 to = "/index.html"
 status = 200

@@ -3,6 +3,7 @@ import { WINDOWS_INSTALLER_URL } from './download'
 import { DownloadIcon, LogoMark } from './icons'
 import { BUY_URL } from './useLicense'
 import { legalCopy, SUPPORT_EMAIL, type LegalKind } from './legalCopy'
+import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
 
 const mcpDataLeaves = [
@@ -247,62 +248,21 @@ const plans: {
   recommend?: string
   comingSoon?: boolean
   buy?: boolean
+  checkoutPlan?: CheckoutPlanId
   items: string[]
-}[] = [
-  {
-    id: 'unlock',
-    name: 'Unlock',
-    price: '$35',
-    cadence: 'one time',
-    blurb: 'The full notepad for one Windows PC. Try it free for seven days.',
-    cta: 'Start 7-day trial',
-    featured: true,
-    recommend: 'Recommended if the calls are the job',
-    buy: true,
-    items: [
-      '7-day free trial',
-      'Run everything locally',
-      'Or bring your own Claude or OpenAI key',
-      'Live coaching overlay',
-      'Markdown export of the notes',
-      'One PC · pay once',
-    ],
-  },
-  {
-    id: 'twopack',
-    name: 'Two keys',
-    price: '$45',
-    cadence: 'for 2 PCs',
-    blurb: 'Two unlock licenses. The second key is about 70% off.',
-    cta: 'Buy two keys',
-    featured: false,
-    buy: true,
-    items: [
-      'Two Unlock licenses',
-      'Second key ~70% off ($35 + $10)',
-      'Run locally or bring your own key',
-      'Live coaching on both PCs',
-      'One-time payment',
-    ],
-  },
-  {
-    id: 'sub',
-    name: 'Subscribe',
-    price: '$10',
-    cadence: 'per month',
-    blurb: 'Same unlock features on a monthly plan, when you prefer a subscription.',
-    cta: 'Coming soon',
-    featured: false,
-    comingSoon: true,
-    items: [
-      'Everything in Unlock',
-      'Live coaching overlay',
-      'Markdown export of the notes',
-      '$10 per month',
-      'Cancel anytime',
-    ],
-  },
-]
+}[] = PRICING_TIERS.map((tier) => ({
+  id: tier.id,
+  name: tier.name,
+  price: tier.price,
+  cadence: tier.cadence,
+  blurb: tier.blurb,
+  cta: tier.cta,
+  featured: tier.featured,
+  recommend: tier.recommend,
+  buy: tier.id === 'unlock' || tier.id === 'pro',
+  checkoutPlan: tier.checkoutPlan,
+  items: tier.items,
+}))
 
 function InfoDialog({
   sheet,
@@ -761,10 +721,11 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-pricing lp-reveal" id="pricing" aria-labelledby="pricing-title">
           <Kicker>Pricing</Kicker>
-          <h2 id="pricing-title">A notepad you buy once.</h2>
+          <h2 id="pricing-title">Local free. Unlock once. Pro when you need the account.</h2>
           <p className="lp-sub">
-            Seven-day free trial, then $35 once for one PC — run everything locally, or bring your own Claude or
-            OpenAI key. Two keys are $45. A $10/month plan is coming soon.
+            Local notes need no account. Unlock is a one-time purchase for coaching and export on this PC (1–3 machine
+            SKUs), with a seven-day trial in the app. Pro is the subscription path for sync and bot entitlements as those
+            features ship.
           </p>
           <div className="lp-plans">
             {plans.map((plan) => (
@@ -806,8 +767,11 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   onClick={() => {
                     if (plan.comingSoon) return
                     if (plan.buy) {
-                      window.open(BUY_URL, '_blank', 'noopener,noreferrer')
+                      const target = plan.checkoutPlan ? buyUrl(plan.checkoutPlan) : BUY_URL
+                      window.open(target, '_blank', 'noopener,noreferrer')
+                      return
                     }
+                    onOpenApp('list')
                   }}
                 >
                   {plan.cta}

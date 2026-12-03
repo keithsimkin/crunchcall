@@ -1,0 +1,14 @@
+{
+  "id": "granola-doc-3303",
+  "title": "Design critique — onboarding",
+  "created_at": "2026-03-20T11:15:00.000Z",
+  "url": "https://granola.so/doc/granola-doc-3303",
+  "summary": "Shorter first-run copy and fewer steps on Windows.",
+  "attendees": ["Rin", "Dev"],
+  "notes_markdown": "## Notes\n- Trim step 2 helper text",
+  "lines": [
+    { "speaker": "Rin", "text": "The license prompt feels heavy on first open.", "offset_ms": 8000 },
+    { "speaker": "Dev", "text": "We can defer coaching until after the tour.", "offset_ms": 42000 }
+  ],
+  "tasks": [{ "title": "Draft shorter license copy", "owner": "Rin" }]
+}

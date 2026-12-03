@@ -12,9 +12,9 @@ import {
   type ShortcutId,
 } from './shortcuts'
 import { useTheme, type ThemePreference } from './theme'
-import { KeyIcon, ListenIcon, MeetingsIcon, MicIcon, PcIcon } from './icons'
+import { ExportIcon, KeyIcon, ListenIcon, MeetingsIcon, MicIcon, PcIcon } from './icons'
 
-export type SettingsSection = 'listening' | 'speech' | 'notes' | 'machine' | 'license'
+export type SettingsSection = 'listening' | 'speech' | 'notes' | 'machine' | 'license' | 'cloud'
 
 export const settingsItems: { id: SettingsSection; label: string; hint: string; icon: typeof ListenIcon; find: string }[] = [
   {
@@ -51,6 +51,13 @@ export const settingsItems: { id: SettingsSection; label: string; hint: string; 
     hint: 'Unlock and installer',
     icon: KeyIcon,
     find: 'license unlock buy purchase payment coaching export markdown signature authentic signed installer download',
+  },
+  {
+    id: 'cloud',
+    label: 'Cloud',
+    hint: 'Account and upload',
+    icon: ExportIcon,
+    find: 'cloud sync account sign in magic link upload meeting annotated.click supabase',
   },
 ]
 

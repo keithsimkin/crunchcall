@@ -2,7 +2,7 @@
 
 **Status:** canonical. Supersedes `docs/PRODUCT.md` and `docs/ARCHITECTURE.md`.
 
-Windows-first, local-first AI meeting notepad. MeetMouse-class privacy and live coaching; a few Granola-easy extras (especially MCP). No meeting bot. A signed installer from annotated.click, and a $35 one-time unlock. Not the Microsoft Store.
+Windows-first, local-first AI meeting notepad with an optional **Cloud + Bot** path (Circleback-class sync, calendar bot, automations). MeetMouse-class privacy and live coaching by default; Granola-easy extras (especially MCP). Signed NSIS installer from annotated.click. **Monetization:** free **Local** mode, **Pro** subscription (bot + sync + automations), **Unlock** one-time (coaching + Markdown export). Not the Microsoft Store. Full cloud parity phases: [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md).
 
 ---
 
@@ -10,7 +10,17 @@ Windows-first, local-first AI meeting notepad. MeetMouse-class privacy and live 
 
 ### Positioning
 
-**annotated** lives at [annotated.click](https://annotated.click). Leave the call with notes, owners, and next steps. Private by default, optional BYOK when you want a bigger model. Captures system/meeting audio on the machine, transcribes and summarizes on-device, nudges during the call. No meeting bot.
+**annotated** lives at [annotated.click](https://annotated.click). Leave the call with notes, owners, and next steps. **Local** mode is private by default: capture on the PC, optional BYOK, live coaching. **Cloud + Bot** mode (optional, account required) adds Recall-based meeting join, cloud library, sync, automations, and mobile — see [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md).
+
+### Modes (Local vs Cloud + Bot)
+
+| Mode | Capture | Where data lives | Account |
+| --- | --- | --- | --- |
+| **Local** (default) | WASAPI loopback; no bot | SQLite on PC | Not required for core notes |
+| **Cloud + Bot** | Recall bot and/or desktop | Supabase + local cache when signed in | Required |
+| **Hybrid** | Per meeting: bot, desktop, or both | Sync when signed in | Required for sync |
+
+Local remains the free privacy tier. Bot, cloud sync, share links, automations, and org features are **Pro**. Coaching overlay and Markdown export stay behind the one-time **Unlock** on desktop (works in Local and with cloud sync).
 
 ### In scope (v1 product)
 
@@ -21,16 +31,15 @@ Windows-first, local-first AI meeting notepad. MeetMouse-class privacy and live 
 - In-app Dictate. Hold to talk inside annotated with the same speech engine used on the call. External apps hand off text; they keep the microphone.
 - Per-meeting notes, searchable history, and ask-the-meeting chat with transcript timestamp citations.
 - Live coaching overlay mid-call (talk ratio, stacked questions, missing dates/next steps, interruptions), screen-share safe.
-- No account required for core local mode. Coaching and Markdown export are a $35 one-time payment, checked on this PC.
+- No account required for core local mode. Coaching and Markdown export are a one-time **Unlock** payment, checked on this PC.
+- Optional: sign in for cloud library, bot scheduling, and sync (Pro subscription when those features ship).
 - Local MCP server so other AI tools can read curated notes and search meetings.
 - MVP share: copy / export Markdown. Encrypted expiring links deferred (needs hosting).
 
 ### Non-goals (for now)
 
-- Cloud account required to take notes.
-- Meeting bot / guest participant in Zoom / Meet / Teams.
-- Mac or Linux as a v1 shipping target.
-- Team dashboards, org admin, or multi-user sync.
+- Cloud account required to use **Local** core notes (accounts are for Pro / cloud features only).
+- Mac or Linux as a v1 shipping target for the **desktop** shell (mobile is a later parity phase; see [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md)).
 - Delivery / filler-word coaching (MeetMouse-adjacent but out of MVP cue set).
 - Shipping or porting decompiled competitor code (clean-room behavior specs only).
 - Continuing the disposable Vite/React SPA as the product architecture (rebuild a thin Electron renderer; do not evolve the scaffold feature-by-feature).
@@ -108,7 +117,7 @@ flowchart LR
 - **WASAPI shared-mode loopback** on the default render device (`cpal` and/or `wasapi` crate).
 - Optional **mic mix** for the user’s own speech when loopback alone is weak.
 - **Process loopback** (Zoom / Teams / browser PID targeting) deferred as a quality fallback, not MVP-blocking.
-- Never inject a call participant; capture is local OS audio only.
+- Local mode never injects a call participant; capture is local OS audio only. Cloud **bot** join is a separate, opt-in Pro path (Recall.ai); see [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md).
 - Handle device switches and exclusive-mode apps as explicit error / “retry capture” UX.
 
 ### Speech
@@ -143,7 +152,7 @@ The catalog is `native/catalog/providers.json`. One speech module serves the liv
 
 - **SQLite** (`rusqlite`) + **FTS5**.
 - Entities: meetings, utterances (text + timestamps), notes, action items, coaching cues, ask-chat threads.
-- Path under app data (e.g. `%LocalAppData%\CrunchCall\`); no cloud sync in core local mode.
+- Path under app data (e.g. `%LocalAppData%\CrunchCall\`). Local-only by default; when signed in, SQLite is a **sync cache** for cloud meetings (Postgres is source of truth).
 - Replace the scaffold’s `localStorage` entirely.
 
 ### MCP
@@ -160,9 +169,14 @@ The catalog is `native/catalog/providers.json`. One speech module serves the liv
 
 ### Monetization
 
-- **$35 one-time payment** at [annotated.click/buy](https://annotated.click/buy). No subscription and no Microsoft checkout.
-- The desktop app stores the license on this PC and checks it offline.
-- Core local mode works offline with **no login**. Coaching and Markdown export are the unlock.
+| Tier | What you get |
+| --- | --- |
+| **Local (free)** | WASAPI capture, local STT/notes, ask-the-meeting on-device, local MCP |
+| **Unlock (one-time)** | Live coaching overlay + Markdown export; license checked on this PC (offline-capable) |
+| **Pro (subscription)** | Cloud + Bot (Recall join), calendar auto-join, cloud sync, share links, automations, hosted MCP — see phases in [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md) |
+
+- Checkout at [annotated.click/buy](https://annotated.click/buy). No Microsoft Store checkout.
+- Unlock uses the existing on-PC license key flow. Pro entitlements layer on Supabase account + billing (implementation tracked in parity doc; do not conflate with Unlock).
 
 ---
 
@@ -181,7 +195,7 @@ Effort: **S** small · **M** medium · **L** large.
 | Local summaries, takeaways, next steps + owners | P0 | M | Small local instruct model, default Qwen2.5 1.5B |
 | Cloud notes labs (text) and cloud speech (audio, separate opt-in) | P0 | M | Credential Manager. Many labs, editable model id |
 | Per-meeting notes + ask-the-meeting with timestamp citations | P0 | M | SQLite + chat over transcript |
-| No account for core; $35 one-time unlock | P0 | S | License checked on this PC |
+| No account for Local core; Unlock one-time; Pro for cloud/bot | P0 | S | Local free; Unlock on PC; Pro when cloud ships |
 | Live coaching overlay (cue set + share-safe) | P1 | M | After capture+STT solid |
 | Curated share (export first; links later) | P2 | S–M | Markdown MVP; links deferred |
 | Process-targeted loopback | P2 | L | Fallback for hard call apps |
@@ -216,12 +230,14 @@ The app is not on the Microsoft Store. There is no Partner Center listing, no MS
 
 ### Monetization
 
-- **$35 once**, paid at annotated.click/buy. No subscription.
-- License check only for the paid unlock. Local notes do not need an annotated account.
+- **Local** is free. **Unlock** (one-time) at annotated.click/buy for coaching + export. **Pro** subscription when cloud/bot features ship ([`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md)).
+- Unlock license check is on-PC only; Local notes do not require an account.
 
 ---
 
 ## 5. Phased roadmap
+
+**Desktop MVP (Phases 1–5 below)** ships the Local-first Electron + Rust product. **Cloud parity** (auth, sync, Recall bot, automations, mobile, org) follows the numbered phases in [`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md) (Phase 0–6 there). Cloud work does not replace or reopen the desktop stack choice.
 
 ### Phase 1 — MVP
 
@@ -237,7 +253,7 @@ The app is not on the Microsoft Store. There is no Partner Center listing, no MS
 
 - Signed NSIS installer and the update feed.
 - Privacy copy and model download UX.
-- $35 unlock wired to the on-PC license check.
+- Unlock (one-time) wired to the on-PC license check.
 
 ### Phase 3 — Coaching
 
@@ -314,4 +330,4 @@ Treat the current Vite/React app as **disposable**. Implementation work starts b
 8. **MCP:** Local stdio MCP for notes/search/read.
 9. **Share:** MVP copy/export Markdown; encrypted expiring links deferred.
 10. **Distribution:** Signed NSIS installer from annotated.click. Not the Microsoft Store, not MSIX, not Microsoft checkout.
-11. **Monetization:** $35 one-time unlock at annotated.click/buy, checked on this PC. No account for core local mode.
+11. **Monetization:** Free Local; one-time Unlock (coaching + export) at annotated.click/buy, checked on this PC; Pro subscription for bot/sync/automations when shipped ([`CIRCLEBACK_PARITY.md`](./CIRCLEBACK_PARITY.md)). No account for Local core.
