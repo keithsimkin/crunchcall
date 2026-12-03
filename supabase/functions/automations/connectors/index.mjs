@@ -1,0 +1,48 @@
+import * as slack from './slack.mjs'
+import * as notion from './notion.mjs'
+import * as linear from './linear.mjs'
+import * as hubspot from './hubspot.mjs'
+import * as webhook from './webhook.mjs'
+
+const MAP = {
+  slack,
+  notion,
+  linear,
+  hubspot,
+  webhook,
+}
+
+export function getConnector(name) {
+  return MAP[name] || null
+}
+
+/**
+ * @param {import('./types.mjs').MeetingSummary} meeting
+ * @param {{ connector: string, integrationId?: string, options?: Record<string, unknown> }[]} actions
+ * @param {Map<string, import('./types.mjs').IntegrationRow>} integrationsById
+ * @param {{ fetchImpl?: typeof fetch, log?: (msg: string) => void }} deps
+ */
+export async function runActions(meeting, actions, integrationsById, deps = {}) {
+  const out = []
+  for (const action of actions) {
+    const mod = getConnector(action.connector)
+    if (!mod) {
+      out.push({ provider: action.connector, status: 'failed', message: 'unknown_connector' })
+      continue
+    }
+    let integration = null
+    if (action.integrationId) {
+      integration = integrationsById.get(action.integrationId) || null
+    } else {
+      for (const row of integrationsById.values()) {
+        if (row.provider === action.connector) {
+          integration = row
+          break
+        }
+      }
+    }
+    const result = await mod.sendSummary(meeting, integration, action.options || {}, deps)
+    out.push(result)
+  }
+  return out
+}

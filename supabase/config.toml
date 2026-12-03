@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.bot]
 verify_jwt = false
+
+[functions.automations]
+verify_jwt = false
