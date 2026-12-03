@@ -472,6 +472,36 @@ html[data-desktop] .lp-drag {
   font-size: 14px;
 }
 
+.lp-toolkit {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 22px;
+  max-width: 1120px;
+  margin: 36px auto 0;
+  text-align: left;
+}
+
+.lp-toolkit-card {
+  padding: 4px 2px 8px;
+  border-top: 1px solid var(--lp-line);
+}
+
+.lp-toolkit-card h3 {
+  margin: 14px 0 8px;
+  font-family: var(--lp-sans);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.lp-toolkit-card p {
+  margin: 0;
+  color: var(--lp-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
 .lp-block h2,
 .lp-hero h1 {
   text-wrap: balance;
@@ -1478,6 +1508,10 @@ html[data-desktop] .lp-drag {
     grid-template-columns: 1fr;
   }
 
+  .lp-toolkit {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .lp-feature-ask {
     gap: 18px;
     padding: 18px 16px 18px;
@@ -1551,6 +1585,10 @@ html[data-desktop] .lp-drag {
     border-left: 0;
     border-top: 1px solid var(--lp-line);
     padding-top: 18px;
+  }
+
+  .lp-toolkit {
+    grid-template-columns: 1fr;
   }
 
   .lp-footer-links {

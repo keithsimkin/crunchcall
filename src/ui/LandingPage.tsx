@@ -33,7 +33,7 @@ function ConnectTree() {
   return (
     <figure
       className="lp-mcp-tree"
-      aria-label="Local MCP connects notes on this PC to Claude, Cursor, ChatGPT, and Gemini"
+      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
     >
       <svg className="lp-mcp-branches" viewBox="0 0 900 480" aria-hidden="true">
         {mcpBranches.map((branch, index) => (
@@ -51,8 +51,8 @@ function ConnectTree() {
           <LogoMark size={28} />
         </span>
         <span className="lp-mcp-hub-copy">
-          <strong>Local MCP</strong>
-          <small>Notes on this PC</small>
+          <strong>MCP</strong>
+          <small>Local or hosted</small>
         </span>
       </div>
 
@@ -116,17 +116,17 @@ const noteCopy: Record<
   { title: string; body: string[]; email?: boolean }
 > = {
   data: {
-    title: 'Data stays on this PC',
+    title: 'Local when you want it',
     body: [
-      'Capture, transcription, and the first draft of your notes live on this Windows PC.',
-      'Nothing leaves the machine unless you choose a cloud speech engine or bring your own key for text.',
+      'Local mode keeps capture, transcription, and the first draft of your notes on this Windows PC — no account required.',
+      'Pro sync and the optional meeting bot store cloud meetings in your annotated account. Bring-your-own keys still only see text.',
     ],
   },
   nobot: {
-    title: 'No meeting bot',
+    title: 'Bot optional',
     body: [
-      'annotated never joins Zoom, Meet, Teams, or any other call as a guest.',
-      'It listens on this PC, so the people on the call do not see another participant from us.',
+      'Local capture never joins Zoom, Meet, Teams, or Webex as a guest — it listens on this PC.',
+      'Pro can send a cloud bot when you want calendar auto-join or capture without the desktop app running.',
     ],
   },
   support: {
@@ -263,6 +263,39 @@ const plans: {
   checkoutPlan: tier.checkoutPlan,
   items: tier.items,
 }))
+
+const toolkit: { id: string; title: string; body: string }[] = [
+  {
+    id: 'bot',
+    title: 'Meeting bot',
+    body: 'Optional Pro bot joins Zoom, Meet, Teams, or Webex when you are not capturing on the desktop.',
+  },
+  {
+    id: 'sync',
+    title: 'Cloud library',
+    body: 'Sign in to sync meetings, notes, and action items across desktop, web, and mobile.',
+  },
+  {
+    id: 'automations',
+    title: 'Automations',
+    body: 'Push summaries and next steps into Slack, Notion, Linear, HubSpot, or a webhook.',
+  },
+  {
+    id: 'calendar',
+    title: 'Calendar auto-join',
+    body: 'Connect Google Calendar and let annotated schedule the bot for the meetings you choose.',
+  },
+  {
+    id: 'imports',
+    title: 'Imports',
+    body: 'Bring history from Fireflies, Fathom, Granola, and Read AI into one searchable library.',
+  },
+  {
+    id: 'skills',
+    title: 'Ask skills',
+    body: 'Tag people, projects, skills, or meetings in Ask so answers stay tight to the work that matters.',
+  },
+]
 
 function InfoDialog({
   sheet,
@@ -442,6 +475,24 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               Features
             </a>
             <a
+              href="#toolkit"
+              onClick={(event) => {
+                event.preventDefault()
+                go('toolkit')
+              }}
+            >
+              Tools
+            </a>
+            <a
+              href="#compare"
+              onClick={(event) => {
+                event.preventDefault()
+                go('compare')
+              }}
+            >
+              Compare
+            </a>
+            <a
               href="#pricing"
               onClick={(event) => {
                 event.preventDefault()
@@ -471,12 +522,12 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <br />
               Keep the notes.
               <br />
-              Leave the bot out.
+              Capture your way.
             </h1>
             <p>
-              A local-first notepad for the meetings you are already in. It transcribes on this PC, nudges you
-              while it still matters, leaves owners and next steps when you hang up, and lets Ask answer from
-              those notes anytime.
+              Meeting notes with live coaching, Ask, automations, and an optional cloud bot — or stay fully local on
+              this PC with no account. Transcribe while you talk, land owners and next steps when you hang up, and
+              search everything later.
             </p>
             <div className="lp-hero-actions">
               <button type="button" className="lp-btn lp-btn-dark" onClick={() => onOpenApp('list')}>
@@ -513,7 +564,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
         </section>
 
         <section className="lp-platforms lp-reveal" aria-label="Call platforms">
-          <p>Beside the calls you already take. Never in the participant list.</p>
+          <p>Beside the calls you already take — desktop capture, or a Pro bot when you want one.</p>
           <ul className="lp-logo-row">
             {callPlatforms.map((brand) => (
               <li key={brand.id}>
@@ -536,22 +587,22 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
             About annotated
           </h2>
           <p>
-            annotated helps you leave a meeting with the notes, the owners, and the next step. No bot joins Zoom,
-            Meet, or Teams. Transcription and the first summary run on this PC. Ask answers from that same local
-            history. A bigger model is optional, and it only ever sees text.
+            annotated is no longer only a local notepad. Local still runs on this PC with no account and no guest in
+            the call. Pro adds a cloud library, an optional meeting bot, calendar auto-join, imports, automations, and
+            Ask across synced history — while Unlock keeps one-time live coaching on Windows.
           </p>
           <div className="lp-stats">
             <article>
-              <strong>0</strong>
-              <span>Bots on the call</span>
+              <strong>2</strong>
+              <span>Capture paths: desktop or bot</span>
             </article>
             <article>
-              <strong>100%</strong>
-              <span>On-device by default</span>
+              <strong>Local</strong>
+              <span>Still free, still on this PC</span>
             </article>
             <article>
-              <strong>$35</strong>
-              <span>One-time payment, not monthly</span>
+              <strong>Pro</strong>
+              <span>Sync, bot, and workflow tools</span>
             </article>
           </div>
         </section>
@@ -559,10 +610,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
         <section id="product" className="lp-reveal" aria-labelledby="product-title">
           <div className="lp-block">
             <Kicker>Capabilities</Kicker>
-            <h2 id="product-title">The tools a meeting needs, without another guest.</h2>
+            <h2 id="product-title">Coaching in the call. Notes after. Cloud when you need it.</h2>
             <p className="lp-sub">
-              Coaching while the call is still open. Notes when it is over. Ask whenever you need an answer from
-              what you already captured.
+              Live cues while the call is still open. Notes and owners when it is over. Ask, sync, and workflow tools
+              when the work leaves this PC.
             </p>
           </div>
           <div className="lp-feature-scene">
@@ -610,14 +661,13 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <div className="lp-ask-copy">
                 <h3>Ask your notes</h3>
                 <p>
-                  The small chat bar at the bottom of the app answers from meetings, notes, actions, and calendar
-                  already on this PC. Tag a person, meeting, or project when you want a tighter answer — without
-                  shipping audio off the machine.
+                  The chat bar answers from meetings, notes, actions, and calendar — locally on this PC, or across
+                  your synced Pro library. Tag a person, project, skill, or meeting when you want a tighter answer.
                 </p>
                 <ul className="lp-ask-points">
                   <li>Who owns the open next steps?</li>
                   <li>What did we decide on pricing?</li>
-                  <li>What is coming up this week?</li>
+                  <li>What skills came up with this customer?</li>
                 </ul>
               </div>
               <div className="lp-shot lp-shot-ask">
@@ -630,22 +680,39 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </div>
         </section>
 
+        <section className="lp-block lp-reveal" id="toolkit" aria-labelledby="toolkit-title">
+          <Kicker>Tools & skills</Kicker>
+          <h2 id="toolkit-title">The rest of the meeting stack, not just the notepad.</h2>
+          <p className="lp-sub">
+            Local keeps privacy simple. Pro layers on the Circleback-class tools teams expect — bot, sync,
+            automations, imports, and Ask skills — without giving up live coaching on Windows.
+          </p>
+          <div className="lp-toolkit">
+            {toolkit.map((item) => (
+              <article key={item.id} className="lp-toolkit-card">
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
         <section className="lp-block lp-reveal" id="connect" aria-labelledby="connect-title">
           <Kicker>Connect</Kicker>
-          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read the notes on this PC.</h2>
+          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read your notes.</h2>
           <p className="lp-sub">
-            A local MCP server so the tools you already use can search meetings, open summaries, and pull next
-            steps — without a cloud hop, and without shipping audio. Local only, and read-only.
+            Local MCP serves notes on this PC. Hosted MCP does the same for your synced Pro library — search
+            meetings, open summaries, and pull next steps from the tools you already use, without shipping audio.
           </p>
           <ConnectTree />
         </section>
 
         <section className="lp-block lp-reveal" id="compare" aria-labelledby="compare-title">
           <Kicker>Compare</Kicker>
-          <h2 id="compare-title">Next to the notepads people already use.</h2>
+          <h2 id="compare-title">Next to Circleback and the other notepads.</h2>
           <p className="lp-sub">
-            Granola also stays out of the participant list. Otter, Fireflies, and Fathom usually join the call. None
-            of them keep the audio on this PC.
+            Circleback is the cloud notetaker with bot, automations, and company search. annotated matches that lane
+            on Pro, keeps a true Local path, and still ships live coaching Unlock on Windows.
           </p>
           <div className="lp-compare-scroll">
             <table className="lp-compare">
@@ -655,23 +722,23 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                     <span className="lp-sr">Point of comparison</span>
                   </th>
                   <BrandHead name="annotated" us />
+                  <BrandHead name="Circleback" />
                   <BrandHead name="Granola" src="/logos/granola.png" />
                   <BrandHead name="Otter" src="/logos/otter.svg" />
                   <BrandHead name="Fireflies" src="/logos/fireflies.svg" />
-                  <BrandHead name="Fathom" src="/logos/fathom.svg" />
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Bot in the meeting</th>
-                  <CompareMark us yes={false} />
+                  <th scope="row">Meeting bot</th>
+                  <td className="is-us">Optional (Pro)</td>
+                  <CompareMark yes />
                   <CompareMark yes={false} />
-                  <td>Often</td>
                   <td>Often</td>
                   <td>Often</td>
                 </tr>
                 <tr>
-                  <th scope="row">Audio stays on this PC</th>
+                  <th scope="row">Local / no-account mode</th>
                   <CompareMark us yes />
                   <CompareMark yes={false} />
                   <CompareMark yes={false} />
@@ -679,7 +746,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   <CompareMark yes={false} />
                 </tr>
                 <tr>
-                  <th scope="row">Coaching while the call is open</th>
+                  <th scope="row">Live coaching mid-call</th>
                   <CompareMark us yes />
                   <CompareMark yes={false} />
                   <CompareMark yes={false} />
@@ -687,24 +754,32 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   <CompareMark yes={false} />
                 </tr>
                 <tr>
-                  <th scope="row">Ask across notes on this PC</th>
-                  <CompareMark us yes />
-                  <td>Cloud chat</td>
+                  <th scope="row">Cloud Ask / search</th>
+                  <td className="is-us">Pro</td>
+                  <CompareMark yes />
                   <td>Cloud chat</td>
                   <td>Cloud chat</td>
                   <td>Cloud chat</td>
                 </tr>
                 <tr>
-                  <th scope="row">Account required</th>
-                  <CompareMark us yes={false} />
+                  <th scope="row">Automations (Slack, CRM…)</th>
+                  <td className="is-us">Pro</td>
                   <CompareMark yes />
-                  <CompareMark yes />
-                  <CompareMark yes />
-                  <CompareMark yes />
+                  <CompareMark yes={false} />
+                  <td>Yes</td>
+                  <td>Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">One-time Unlock option</th>
+                  <CompareMark us yes />
+                  <CompareMark yes={false} />
+                  <CompareMark yes={false} />
+                  <CompareMark yes={false} />
+                  <CompareMark yes={false} />
                 </tr>
                 <tr>
                   <th scope="row">How you pay</th>
-                  <td className="is-us">$35 once</td>
+                  <td className="is-us">Free · $35 once · Pro sub</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
@@ -714,8 +789,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
             </table>
           </div>
           <p className="lp-compare-note">
-            Otter, Fireflies, and Fathom can also record without a bot in some apps. A bot is still how they usually
-            join. Their plans and prices change.
+            Circleback also offers desktop/mobile capture without a bot. Competitor plans and prices change. Fathom
+            and similar tools usually join with a bot as well.
           </p>
         </section>
 
@@ -724,8 +799,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           <h2 id="pricing-title">Local free. Unlock once. Pro when you need the account.</h2>
           <p className="lp-sub">
             Local notes need no account. Unlock is a one-time purchase for coaching and export on this PC (1–3 machine
-            SKUs), with a seven-day trial in the app. Pro is the subscription path for sync and bot entitlements as those
-            features ship.
+            SKUs), with a seven-day trial in the app. Pro is the subscription for sync, meeting bot, automations, and
+            cloud Ask.
           </p>
           <div className="lp-plans">
             {plans.map((plan) => (
@@ -791,13 +866,13 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 annotated
               </p>
               <p>
-                A local-first meeting notepad for Windows. No bot joins the call. Notes stay on this PC unless you
-                choose a key for the text.
+                AI meeting notes for Windows and the cloud. Stay local with no account, or go Pro for bot, sync,
+                automations, and Ask across your library.
               </p>
             </div>
             <div className="lp-footer-aside">
-              <p className="lp-footer-kicker">On this machine</p>
-              <p>Windows-first. Capture, transcription, and the first draft of the notes do not need an account.</p>
+              <p className="lp-footer-kicker">Your choice</p>
+              <p>Local on this PC, Unlock for live coaching, Pro when the notes need to leave the machine.</p>
             </div>
           </div>
           <div className="lp-footer-links">
@@ -820,6 +895,24 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 }}
               >
                 Ask
+              </a>
+              <a
+                href="#toolkit"
+                onClick={(event) => {
+                  event.preventDefault()
+                  go('toolkit')
+                }}
+              >
+                Tools & skills
+              </a>
+              <a
+                href="#compare"
+                onClick={(event) => {
+                  event.preventDefault()
+                  go('compare')
+                }}
+              >
+                Compare
               </a>
               <a
                 href="#pricing"
@@ -852,10 +945,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 Terms of service
               </button>
               <button type="button" onClick={() => setInfo({ kind: 'note', id: 'data' })}>
-                Data stays on this PC
+                Local when you want it
               </button>
               <button type="button" onClick={() => setInfo({ kind: 'note', id: 'nobot' })}>
-                No meeting bot
+                Bot optional
               </button>
             </div>
             <div className="lp-footcol">
@@ -877,7 +970,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </div>
           <div className="lp-footer-base">
             <p>© 2026 annotated · annotated.click</p>
-            <p>Windows-first · Local by default</p>
+            <p>Windows-first · Local free · Pro optional</p>
           </div>
           <a className="lp-footer-badge" href="https://tinylaunch.com" target="_blank" rel="noopener">
             <img
