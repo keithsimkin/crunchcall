@@ -1508,6 +1508,10 @@ html[data-desktop] .lp-drag {
     grid-template-columns: 1fr;
   }
 
+  .lp-toolkit {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .lp-feature-ask {
     gap: 18px;
     padding: 18px 16px 18px;
