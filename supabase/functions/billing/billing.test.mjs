@@ -66,9 +66,11 @@ test('guest checkout opens dodo without a sign-in', async () => {
     ok: true,
     next: 'checkout',
     url: 'https://test.checkout.dodopayments.com/session/cks_guest',
+    plan: 'unlock1',
   })
   expect(checkout.body.customer).toBeUndefined()
   expect(checkout.body.metadata.user_id).toBe('')
+  expect(checkout.body.metadata.plan).toBe('unlock1')
   expect(JSON.stringify(checkout.body)).not.toContain('dodo_test_key')
 })
 

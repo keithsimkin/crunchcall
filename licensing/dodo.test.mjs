@@ -141,6 +141,6 @@ test('guest checkout omits customer so Dodo can collect email', () => {
     cancelUrl: 'https://annotated.click/buy',
   })
   expect(body.customer).toBeUndefined()
-  expect(body.metadata).toEqual({ product: 'annotated', email: '', user_id: '' })
+  expect(body.metadata).toEqual({ product: 'annotated', email: '', user_id: '', plan: '' })
   expect(body.product_cart).toEqual([{ product_id: 'pdt_unlock1', quantity: 1 }])
 })
