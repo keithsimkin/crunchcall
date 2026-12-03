@@ -769,7 +769,9 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                     if (plan.buy) {
                       const target = plan.checkoutPlan ? buyUrl(plan.checkoutPlan) : BUY_URL
                       window.open(target, '_blank', 'noopener,noreferrer')
+                      return
                     }
+                    onOpenApp('list')
                   }}
                 >
                   {plan.cta}
