@@ -95,3 +95,30 @@ In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to mana
 - Turning the server off in **Connect** ends access for every client immediately.
 
 In the packaged product, the server will be a Rust stdio companion (see `docs/PLAN.md`) backed by SQLite + FTS5. The demo server uses the same tool names and response shapes so clients can be wired up before the native side lands.
+
+## Hosted MCP (stub)
+
+The **local** server above is the product path: read-only access to notes on this PC. A separate **hosted** stub exists for future account-linked meetings and does not replace or change `bun run mcp`.
+
+| | Local (`mcp/server.ts`) | Hosted (`supabase/functions/mcp-hosted`) |
+| --- | --- | --- |
+| Transport | stdio JSON-RPC | HTTP POST `/mcp-hosted/message` (+ one-shot SSE at `/mcp-hosted/sse`) |
+| Data | SQLite on the PC | `MCP_HOSTED_DEMO_MEETINGS` JSON or built-in demo rows |
+| Tools | `list_meetings`, `search_notes`, `read_notes`, `read_transcript`, `list_projects` | `list_meetings`, `search_meetings`, `read_meeting` |
+
+Public URLs (Netlify proxy):
+
+- `GET https://annotated.click/mcp-hosted` — capability card
+- `POST https://annotated.click/mcp-hosted/message` — JSON-RPC (`tools/list`, `tools/call`, `initialize`)
+
+Set `MCP_HOSTED_STUB=not-implemented` on the edge function to force tool calls to return a not-implemented message (useful for integration tests).
+
+### OAuth TODO (hosted)
+
+Hosted MCP will eventually require OAuth (or per-user API tokens) tied to annotated accounts before returning real import data. Until then:
+
+1. Do not point production clients at hosted tools for private data.
+2. Use local stdio MCP for on-PC notes.
+3. Use hosted tools only with demo env JSON.
+
+See also [`docs/IMPORTS.md`](IMPORTS.md) for meeting import scaffolding that will back hosted reads later.

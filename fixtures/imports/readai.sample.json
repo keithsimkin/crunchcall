@@ -1,0 +1,16 @@
+{
+  "meeting": {
+    "meetingId": "readai-meeting-4404",
+    "name": "Customer success retro",
+    "startTime": "2026-03-21T17:00:00.000Z",
+    "reportUrl": "https://app.read.ai/analytics/meetings/readai-meeting-4404",
+    "summary": "Escalations dropped after clearer install docs shipped.",
+    "participants": ["Keiko", "Marco"],
+    "segments": [
+      { "speaker": "Keiko", "text": "Install errors fell 30% last week.", "startMs": 12000, "endMs": 15500 },
+      { "speaker": "Marco", "text": "Let's publish the troubleshooting FAQ.", "startMs": 90000, "endMs": 94000 }
+    ],
+    "keyPoints": ["Installer FAQ is the top follow-up"],
+    "actionItems": [{ "text": "Publish FAQ on annotated.click", "owner": "Marco" }]
+  }
+}

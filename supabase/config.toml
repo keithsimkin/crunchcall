@@ -7,3 +7,9 @@ verify_jwt = false
 
 [functions.billing]
 verify_jwt = false
+
+[functions.imports]
+verify_jwt = false
+
+[functions.mcp-hosted]
+verify_jwt = false
