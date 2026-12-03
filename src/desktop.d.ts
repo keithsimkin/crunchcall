@@ -49,6 +49,19 @@ export type LicenseStatus = {
 
 export type LicenseActivateResult = { ok: true; status: LicenseStatus } | { ok: false; message: string }
 
+export type SiteAuthStatus = {
+  ready: boolean
+  signedIn: boolean
+  email: string | null
+  storage: 'encrypted' | 'local'
+}
+
+export type SiteAuthSignInResult =
+  | { ok: true; email: string }
+  | { ok: false; error: string; cancelled?: boolean }
+
+export type SiteAuthSignIn = { ok: true; access_token: string } | { ok: false; error: string }
+
 export type AppNotice = {
   title: string
   body?: string
@@ -141,6 +154,11 @@ declare global {
       recordOverlay?: () => Promise<void>
       settleUpdateCheck?: () => Promise<void>
       onAppCommand?: (callback: (command: AppCommand) => void) => () => void
+      siteAuthStatus?: () => Promise<SiteAuthStatus>
+      siteAuthSignIn?: (email: string) => Promise<SiteAuthSignInResult>
+      siteAuthCancel?: () => Promise<void>
+      siteAuthSignOut?: () => Promise<SiteAuthStatus>
+      siteAuthToken?: () => Promise<SiteAuthSignIn>
     }
   }
 }
