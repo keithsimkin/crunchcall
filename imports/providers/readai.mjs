@@ -1,0 +1,60 @@
+import { normalizeMeetingImport } from '../normalize.mjs'
+
+/**
+ * Minimal Read.ai export: `meetingId`, `name`, `startTime`, `segments[]`, `summary`.
+ * @param {unknown} raw
+ */
+export function parseReadAiExport(raw) {
+  const data = typeof raw === 'string' ? JSON.parse(raw) : raw
+  if (!data || typeof data !== 'object') throw new Error('invalid_payload')
+  const meeting = data.meeting && typeof data.meeting === 'object' ? data.meeting : data
+  const segments = Array.isArray(meeting.segments)
+    ? meeting.segments
+    : Array.isArray(meeting.transcript)
+      ? meeting.transcript
+      : Array.isArray(data.segments)
+        ? data.segments
+        : []
+
+  return normalizeMeetingImport({
+    provider: 'readai',
+    externalId: String(meeting.meetingId ?? meeting.id ?? data.meetingId ?? ''),
+    title: typeof meeting.name === 'string' ? meeting.name : typeof meeting.title === 'string' ? meeting.title : 'Read.ai meeting',
+    startedAt: typeof meeting.startTime === 'string' ? meeting.startTime : typeof meeting.startedAt === 'string' ? meeting.startedAt : null,
+    endedAt: typeof meeting.endTime === 'string' ? meeting.endTime : null,
+    participants: Array.isArray(meeting.participants)
+      ? meeting.participants.map((person) => (typeof person === 'string' ? person : person && person.name)).filter(Boolean)
+      : collectSpeakers(segments),
+    sourceUrl: typeof meeting.reportUrl === 'string' ? meeting.reportUrl : null,
+    utterances: segments.map((line, index) => ({
+      id: `r${index + 1}`,
+      speaker: line && typeof line.speaker === 'string' ? line.speaker : line && typeof line.participantName === 'string' ? line.participantName : 'Unknown',
+      text: line && typeof line.text === 'string' ? line.text : line && typeof line.words === 'string' ? line.words : '',
+      startMs: typeof line?.startMs === 'number' ? line.startMs : typeof line?.start === 'number' ? Math.round(line.start * 1000) : null,
+      endMs: typeof line?.endMs === 'number' ? line.endMs : typeof line?.end === 'number' ? Math.round(line.end * 1000) : null,
+    })),
+    notes: {
+      summary: typeof meeting.summary === 'string' ? meeting.summary : typeof data.summary === 'string' ? data.summary : null,
+      takeaways: Array.isArray(meeting.keyPoints) ? meeting.keyPoints.filter((item) => typeof item === 'string') : [],
+      actionItems: Array.isArray(meeting.actionItems)
+        ? meeting.actionItems.map((item) => ({
+            text: typeof item === 'string' ? item : item && typeof item.text === 'string' ? item.text : '',
+            owner: item && typeof item.owner === 'string' ? item.owner : null,
+          }))
+        : [],
+      rawMarkdown: typeof meeting.notes === 'string' ? meeting.notes : null,
+    },
+  })
+}
+
+/** @param {unknown[]} rows */
+function collectSpeakers(rows) {
+  const names = new Set()
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const speaker =
+      typeof row.speaker === 'string' ? row.speaker : typeof row.participantName === 'string' ? row.participantName : ''
+    if (speaker.trim()) names.add(speaker.trim())
+  }
+  return [...names]
+}

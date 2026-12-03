@@ -21,6 +21,7 @@
     "appsumo:codes": "bun scripts/appsumo-generate-codes.mjs",
     "lint": "oxlint",
     "mcp": "bun mcp/server.ts",
+    "imports:test": "bun test imports/imports.test.mjs supabase/functions/imports/imports.test.mjs supabase/functions/mcp-hosted/mcp-hosted.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,0 +1,12 @@
+{
+  "recording_id": "fathom-demo-1001",
+  "title": "Q4 pricing sync",
+  "created_at": "2026-03-18T16:00:00.000Z",
+  "share_url": "https://fathom.video/share/demo-1001",
+  "summary": "Aligned on tier changes for teams under 25 seats.",
+  "transcript": [
+    { "speaker_name": "Maya", "text": "Let's confirm the list price for the starter tier.", "timestamp": "00:00:12" },
+    { "speaker_name": "Alex", "text": "We can keep annual billing at the current number.", "timestamp": "00:00:48" }
+  ],
+  "action_items": ["Send updated price sheet to Maya"]
+}

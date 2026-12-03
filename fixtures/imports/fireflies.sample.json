@@ -1,0 +1,12 @@
+{
+  "id": "ff-demo-2202",
+  "title": "Vendor security review",
+  "date": "2026-03-19T14:30:00.000Z",
+  "meeting_link": "https://app.fireflies.ai/view/ff-demo-2202",
+  "short_summary": "SOC2 artifacts still pending from the vendor.",
+  "sentences": [
+    { "speaker_name": "Sam", "text": "Do we have the latest penetration test report?", "start_time": 15.2, "end_time": 18.4 },
+    { "speaker_name": "Jordan", "text": "Legal asked for redlines before we share it.", "start_time": 45.0, "end_time": 49.5 }
+  ],
+  "action_items": [{ "text": "Request redacted pentest PDF", "assignee": "Sam" }]
+}
