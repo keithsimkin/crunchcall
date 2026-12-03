@@ -1,0 +1,11 @@
+export type RootStackParamList = {
+  SignIn: undefined;
+  Main: undefined;
+  MeetingDetail: { meetingId: string; title?: string };
+};
+
+export type MainTabParamList = {
+  Upcoming: undefined;
+  Library: undefined;
+  Settings: undefined;
+};
