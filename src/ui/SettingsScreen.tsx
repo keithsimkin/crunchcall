@@ -31,7 +31,19 @@ import {
   type SupportActionId,
 } from './settingsState'
 import { appVersion } from './updates'
+import { buildMeetingSyncPayload } from '../features/sync/buildPayload'
+import { uploadMeetingSync } from '../features/sync/upload'
+import { readLastFinishedMeeting } from '../features/desk/store'
+import {
+  beginDesktopSiteSignIn,
+  cancelDesktopSiteSignIn,
+  desktopAccessToken,
+  desktopSiteAuthAvailable,
+  readSiteAuthStatus,
+  signOutDesktopSite,
+} from './desktopSiteAuth'
 import { ACCOUNT_URL, BUY_URL, type LicenseDesk } from './useLicense'
+import type { SiteAuthStatus } from '../desktop'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -64,6 +76,10 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   license: {
     title: 'License',
     lede: 'One-time unlock for live coaching and Markdown export. Checked on this PC.',
+  },
+  cloud: {
+    title: 'Cloud',
+    lede: 'Sign in with the same email as annotated.click to upload finished meetings when sync is live.',
   },
 }
 
@@ -256,6 +272,7 @@ export function SettingsDialog({
               />
             ) : null}
             {section === 'license' ? <LicensePage license={license} /> : null}
+            {section === 'cloud' ? <CloudPage /> : null}
           </div>
         </div>
       </div>
@@ -1036,6 +1053,169 @@ function installerLabel(status: LicenseDesk['status'], desktop: boolean) {
   if (status.authenticity === 'tampered') return 'Altered'
   if (status.authenticity === 'untrusted') return 'Not trusted'
   return 'Unknown'
+}
+
+function CloudPage() {
+  const desktop = desktopSiteAuthAvailable()
+  const [auth, setAuth] = useState<SiteAuthStatus | null>(null)
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!desktop) return
+    let live = true
+    void readSiteAuthStatus().then((next) => {
+      if (live) setAuth(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [desktop])
+
+  async function reload() {
+    setAuth(await readSiteAuthStatus())
+  }
+
+  async function signIn() {
+    setBusy(true)
+    setError('')
+    setMessage('Check that inbox for a sign-in link. Keep annotated open until you finish in the browser.')
+    try {
+      const result = await beginDesktopSiteSignIn(email)
+      if (!result.ok) {
+        if (!result.cancelled) setError(result.error)
+        setMessage('')
+        return
+      }
+      setMessage(`Signed in as ${result.email}.`)
+      setEmail('')
+      await reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function signOut() {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await signOutDesktopSite()
+      await reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function uploadLast() {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const token = await desktopAccessToken()
+      if (!token?.ok) {
+        setError('Sign in to your annotated account first.')
+        return
+      }
+      const bundle = await readLastFinishedMeeting()
+      if (!bundle) {
+        setError('No finished meeting on this PC yet.')
+        return
+      }
+      const payload = buildMeetingSyncPayload(bundle.meeting, bundle.notes, bundle.utterances)
+      const result = await uploadMeetingSync(token.access_token, payload)
+      if (!result.ok) {
+        setError(result.message)
+        return
+      }
+      setMessage(`Uploaded “${bundle.meeting.title}” to the cloud.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!desktop) {
+    return (
+      <div className="page-stack">
+        <Section label="Cloud library">
+          <Row title="Account" help="Open the Windows app to sign in and upload meetings.">
+            <span className="pop-value">Desktop app</span>
+          </Row>
+        </Section>
+      </div>
+    )
+  }
+
+  const storageNote =
+    auth?.storage === 'encrypted'
+      ? 'Session encrypted with Windows DPAPI.'
+      : 'Session stored locally on this PC (encryption unavailable).'
+
+  return (
+    <div className="page-stack">
+      {!auth?.ready ? (
+        <p className="pop-alert">Sign-in is not configured in this build. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then rebuild.</p>
+      ) : null}
+      <Section label="Account">
+        <Row
+          title="Status"
+          help={
+            auth?.signedIn && auth.email
+              ? `Signed in as ${auth.email}. ${storageNote}`
+              : `Signed out. ${storageNote}`
+          }
+        >
+          <span className="pop-value">{auth?.signedIn && auth.email ? auth.email : 'Signed out'}</span>
+        </Row>
+        {auth?.signedIn ? (
+          <Row title="Sign out" help="Remove the saved session on this PC. Uploads will need sign-in again.">
+            <button type="button" className="btn small ghost" disabled={busy} onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </Row>
+        ) : (
+          <Row title="Email" help="Same magic link as annotated.click/buy and /account." stack>
+            <input
+              className="name-field"
+              type="email"
+              autoComplete="email"
+              spellCheck={false}
+              placeholder="you@company.com"
+              value={email}
+              disabled={busy || !auth?.ready}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <div className="head-actions">
+              <button
+                type="button"
+                className="btn small primary"
+                disabled={busy || !auth?.ready || !email.trim()}
+                onClick={() => void signIn()}
+              >
+                {busy ? 'Waiting…' : 'Email me a sign-in link'}
+              </button>
+              {busy ? (
+                <button type="button" className="btn small ghost" onClick={() => void cancelDesktopSiteSignIn()}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+          </Row>
+        )}
+      </Section>
+      <Section label="Upload">
+        <Row title="Upload last meeting" help="POSTs the most recently finished meeting to annotated.click (Phase 0 stub).">
+          <button type="button" className="btn small primary" disabled={busy || !auth?.signedIn} onClick={() => void uploadLast()}>
+            Upload last meeting
+          </button>
+        </Row>
+      </Section>
+      {message ? <p className="pop-note">{message}</p> : null}
+      {error ? <p className="pop-alert">{error}</p> : null}
+    </div>
+  )
 }
 
 function LicensePage({ license }: { license: LicenseDesk }) {

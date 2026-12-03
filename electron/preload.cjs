@@ -87,6 +87,11 @@ contextBridge.exposeInMainWorld('crunchcall', {
   clearLicense: () => ipcRenderer.invoke('license:clear'),
   buyLicense: () => ipcRenderer.invoke('license:buy'),
   openAccount: () => ipcRenderer.invoke('license:account'),
+  siteAuthStatus: () => ipcRenderer.invoke('site-auth:status'),
+  siteAuthSignIn: (email) => ipcRenderer.invoke('site-auth:sign-in', String(email || '')),
+  siteAuthCancel: () => ipcRenderer.invoke('site-auth:cancel'),
+  siteAuthSignOut: () => ipcRenderer.invoke('site-auth:sign-out'),
+  siteAuthToken: () => ipcRenderer.invoke('site-auth:token'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdate: (callback) => {

@@ -4,6 +4,7 @@ const path = require('path')
 const { execFile } = require('child_process')
 const sidecar = require('./sidecar.cjs')
 const { createCalendarAccounts, loadClientIds } = require('./calendar-accounts.cjs')
+const { createSiteAuth } = require('./site-auth.cjs')
 const updates = require('./updates.cjs')
 const license = require('./license.cjs')
 const seat = require('./license-seat.cjs')
@@ -604,6 +605,21 @@ function readableError(error) {
 }
 
 let calendarAccounts = null
+let siteAuth = null
+
+function siteAccount() {
+  if (siteAuth) return siteAuth
+  siteAuth = createSiteAuth({
+    file: path.join(app.getPath('userData'), 'site-auth.json'),
+    encrypt: (text) => {
+      if (!safeStorage.isEncryptionAvailable()) return null
+      return safeStorage.encryptString(text).toString('base64')
+    },
+    decrypt: (encoded) => safeStorage.decryptString(Buffer.from(encoded, 'base64')),
+    env: process.env,
+  })
+  return siteAuth
+}
 
 function accounts() {
   if (calendarAccounts) return calendarAccounts
@@ -645,6 +661,18 @@ function asRange(value) {
   if (span <= 0 || span > 40 * 24 * 60 * 60 * 1000) return null
   return { start: value.start, end: value.end }
 }
+
+ipcMain.handle('site-auth:status', () => siteAccount().status())
+
+ipcMain.handle('site-auth:sign-in', (_event, email) => siteAccount().signIn(String(email || '')))
+
+ipcMain.handle('site-auth:cancel', () => {
+  siteAccount().cancelSignIn()
+})
+
+ipcMain.handle('site-auth:sign-out', () => siteAccount().signOut())
+
+ipcMain.handle('site-auth:token', () => siteAccount().accessToken())
 
 ipcMain.handle('calendar:sign-in', () => accounts().status())
 
