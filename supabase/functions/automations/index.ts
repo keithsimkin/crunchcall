@@ -15,9 +15,24 @@ function read(name: string) {
   return edge.env.get(name) ?? ''
 }
 
-edge.serve((request) =>
-  handleAutomations(request, {
-    SUPABASE_URL: read('SUPABASE_URL'),
-    SUPABASE_SERVICE_ROLE_KEY: read('SUPABASE_SERVICE_ROLE_KEY'),
-  }),
-)
+const ENV_NAMES = [
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'AUTOMATIONS_TOKEN_KEY',
+  'AUTOMATIONS_PUBLIC_URL',
+  'SLACK_CLIENT_ID',
+  'SLACK_CLIENT_SECRET',
+  'NOTION_CLIENT_ID',
+  'NOTION_CLIENT_SECRET',
+  'LINEAR_CLIENT_ID',
+  'LINEAR_CLIENT_SECRET',
+  'HUBSPOT_CLIENT_ID',
+  'HUBSPOT_CLIENT_SECRET',
+] as const
+
+edge.serve((request) => {
+  const env: Record<string, string> = {}
+  for (const name of ENV_NAMES) env[name] = read(name)
+  if (!env.AUTOMATIONS_PUBLIC_URL) env.AUTOMATIONS_PUBLIC_URL = 'https://annotated.click'
+  return handleAutomations(request, env)
+})
