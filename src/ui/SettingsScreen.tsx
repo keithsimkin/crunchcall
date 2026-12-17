@@ -46,6 +46,7 @@ import {
 } from './desktopSiteAuth'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
+import { AutomationSettings } from './AutomationSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -1271,6 +1272,7 @@ function CloudPage() {
           </div>
         </Row>
       </Section>
+      {auth?.signedIn ? <AutomationSettings /> : null}
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>
