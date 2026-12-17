@@ -3,6 +3,11 @@ import * as notion from './notion.mjs'
 import * as linear from './linear.mjs'
 import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
+import * as folk from './folk.mjs'
+import * as intercom from './intercom.mjs'
+import * as plain from './plain.mjs'
+import * as posthog from './posthog.mjs'
+import * as ashby from './ashby.mjs'
 import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
@@ -11,6 +16,11 @@ const MAP = {
   linear,
   hubspot,
   webhook,
+  folk,
+  intercom,
+  plain,
+  posthog,
+  ashby,
 }
 
 export function getConnector(name) {

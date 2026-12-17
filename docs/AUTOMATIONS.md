@@ -1,6 +1,6 @@
 # Automations (Phase 3)
 
-Post-meeting rules deliver a summary and action items to Slack, Notion, Linear, HubSpot, and public webhooks. The Supabase `automations` edge function evaluates rules, calls the connectors, and writes `automation_runs`.
+Post-meeting rules deliver a summary and action items to Slack, Notion, Linear, HubSpot, webhooks, and the support and ops connectors folk, Intercom, Plain, PostHog, and Ashby. The Supabase `automations` edge function evaluates rules, calls the connectors, and writes `automation_runs`.
 
 OAuth consent works when that provider's client id and secret are set on the function. Until those live apps exist, paste an access token in Cloud settings or `POST /api/integrations`. Tokens are encrypted before they are stored.
 
@@ -40,7 +40,7 @@ Rules live in `automation_rules.rule`. Version `1`:
 
 - **trigger**: `meeting.ready` (alias `meeting_ready`) or `action_item.created` (alias `action_item_created`).
 - **conditions** (optional): `match` is `all` (default) or `any`. Fields: `title`, `summary`, `has_action_items`, `project_id`, `tag`. Ops: `eq`, `neq`, `contains`, `not_contains`, `exists`, `not_exists`.
-- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`. `integrationId` is optional; otherwise the first integration for that connector is used.
+- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`, `folk`, `intercom`, `plain`, `posthog`, `ashby`. `integrationId` is optional; otherwise the first integration for that connector is used.
 
 `GET /functions/v1/automations/api/rules/schema` returns the JSON Schema. `automationRuleSchema()` is in `supabase/functions/automations/rules.mjs`.
 
@@ -93,6 +93,11 @@ Each connector posts the meeting title, summary, takeaways, and action items. Mi
 | `notion` | `databaseId` (32 hex digits, dashes optional) | Creates a page in that database. Title property defaults to `Name` (`titleProperty` overrides it). |
 | `linear` | `teamId` | GraphQL `issueCreate`, one issue per action item (or one for the meeting when there are none) |
 | `hubspot` | token; `email` optional | Creates a CRM note. Searches a contact by `options.email`, `config.email`, or `meeting.emails` and associates it when found. |
+| `folk` | API key; `email` optional | Looks up a person with `GET /v1/people?filter[emails][eq]=` and creates a public note on that person. Skips when nobody matches. |
+| `intercom` | access token; `email` optional; `region` `us` (default), `eu`, or `au` | Searches a contact by email. Adds an admin note on an open conversation when one exists, otherwise a contact note. Skips when no contact matches. |
+| `plain` | API key; `email` optional | Upserts the customer by email, then `createThread` with the summary as the first message. |
+| `posthog` | project API key; `host` optional; `distinctId` optional | `POST {host}/i/v0/e/` with event `meeting_ready` and summary properties. Blank host uses `https://us.i.posthog.com`. `us.posthog.com` and `app.posthog.com` map there; `eu.posthog.com` maps to `https://eu.i.posthog.com`. Other hosts use the same public-https checks as webhooks, including DNS when the worker can resolve it. |
+| `ashby` | API key; `email` optional | `candidate.search` by email, then `candidate.createNote`. Skips when nothing matches. A match that has `applicationIds` is still a candidate note, which is how Ashby attaches notes to that application. |
 | `webhook` | `config.webhookUrl`, `options.url`, or an encrypted URL | `POST` JSON `{ event, meeting, actionItem? }`. `event` is `meeting.summary` or `action_item.created`. |
 
 Webhook targets must be `https` on port 443, with no userinfo. Literal private, loopback, link-local, and metadata addresses are rejected, including `169.254.169.254`, `localhost`, and `*.internal`. When the worker resolves DNS, a name that points at a private address is rejected too. Redirects are not followed. The check does not pin the TCP connection to the resolved address.
@@ -126,7 +131,16 @@ POST /api/integrations/slack/token
 
 The same body works on `POST /api/integrations` with `"provider": "slack"`. Notion internal integration tokens, Linear personal keys, and HubSpot private-app tokens use the same path. A webhook URL can be `config.webhookUrl` or the `token` field (it is encrypted and still SSRF-checked).
 
-The desktop Cloud settings section edits one rule named "Post meeting notes": enable switch, trigger, Slack channel, Notion database, webhook URL, Linear team, and HubSpot logging. Connect opens the OAuth URL. Token fields call the admin token path.
+folk, Intercom, Plain, PostHog, and Ashby are API-key connectors. Paste the key as `token` on `POST /api/integrations` (or `POST /api/integrations/:provider/token`). They do not use OAuth.
+
+```json
+POST /api/integrations/folk/token
+{ "token": "folk_…", "config": { "email": "ada@example.com", "logFolk": true } }
+```
+
+PostHog `config.host` is SSRF-checked the same way as a webhook URL and stored as an origin. Intercom `config.region` is `us`, `eu`, or `au`.
+
+The desktop Cloud settings section edits one rule named "Post meeting notes": enable switch, trigger, Slack channel, Notion database, webhook URL, Linear team, HubSpot, and the support and ops switches. Connect opens the OAuth URL for Slack, Notion, Linear, and HubSpot. Token and API-key fields call the admin token path.
 
 ## Security notes
 
@@ -141,7 +155,7 @@ The desktop Cloud settings section edits one rule named "Post meeting notes": en
 bun test supabase/functions/automations/automations.test.mjs src/features/automations/draft.test.ts
 ```
 
-Connector HTTP is mocked. The suite covers condition matching, both triggers, audited runs, encrypted token storage, Slack OAuth callback, and webhook SSRF.
+Connector HTTP is mocked. The suite covers condition matching, both triggers, audited runs, encrypted token storage, Slack OAuth callback, webhook SSRF, and the folk, Intercom, Plain, PostHog, and Ashby deliveries.
 
 ## Related docs
 

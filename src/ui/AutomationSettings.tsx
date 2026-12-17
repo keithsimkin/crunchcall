@@ -10,9 +10,9 @@ import { loadAutomations, saveIntegration, saveRule, startOAuth } from '../featu
 import { desktopAccessToken } from './desktopSiteAuth'
 
 const REASONS: Record<string, string> = {
-  actions: 'Add a Slack channel, Notion database, webhook URL, Linear team, or turn on HubSpot.',
-  ssrf: 'That webhook URL is not allowed. Use a public https address.',
-  invalid_url: 'Enter a public https webhook URL.',
+  actions: 'Add a destination, or turn on HubSpot, folk, Intercom, Plain, PostHog, or Ashby.',
+  ssrf: 'That URL is not allowed. Use a public https address.',
+  invalid_url: 'Enter a public https URL.',
   oauth_not_configured: 'OAuth is not configured for this connector yet. Paste an access token instead.',
   encryption_unconfigured: 'Token encryption is not configured on the server yet.',
   auth: 'Sign in again to save automations.',
@@ -27,8 +27,28 @@ function reasonText(reason: string) {
 export function AutomationSettings() {
   const [form, setForm] = useState<AutomationForm>(emptyForm)
   const [ruleId, setRuleId] = useState<string | null>(null)
-  const [tokens, setTokens] = useState({ slack: '', notion: '', linear: '', hubspot: '' })
-  const [saved, setSaved] = useState({ slack: false, notion: false, linear: false, hubspot: false })
+  const [tokens, setTokens] = useState({
+    slack: '',
+    notion: '',
+    linear: '',
+    hubspot: '',
+    folk: '',
+    intercom: '',
+    plain: '',
+    posthog: '',
+    ashby: '',
+  })
+  const [saved, setSaved] = useState({
+    slack: false,
+    notion: false,
+    linear: false,
+    hubspot: false,
+    folk: false,
+    intercom: false,
+    plain: false,
+    posthog: false,
+    ashby: false,
+  })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -48,6 +68,11 @@ export function AutomationSettings() {
         notion: Boolean(loaded.integrations.find((item) => item.provider === 'notion' && item.hasCredentials)),
         linear: Boolean(loaded.integrations.find((item) => item.provider === 'linear' && item.hasCredentials)),
         hubspot: Boolean(loaded.integrations.find((item) => item.provider === 'hubspot' && item.hasCredentials)),
+        folk: Boolean(loaded.integrations.find((item) => item.provider === 'folk' && item.hasCredentials)),
+        intercom: Boolean(loaded.integrations.find((item) => item.provider === 'intercom' && item.hasCredentials)),
+        plain: Boolean(loaded.integrations.find((item) => item.provider === 'plain' && item.hasCredentials)),
+        posthog: Boolean(loaded.integrations.find((item) => item.provider === 'posthog' && item.hasCredentials)),
+        ashby: Boolean(loaded.integrations.find((item) => item.provider === 'ashby' && item.hasCredentials)),
       })
     })()
     return () => {
@@ -94,7 +119,18 @@ export function AutomationSettings() {
         return
       }
       const access = session.access_token
-      const ids: { slack?: string; notion?: string; webhook?: string; linear?: string; hubspot?: string } = {}
+      const ids: {
+        slack?: string
+        notion?: string
+        webhook?: string
+        linear?: string
+        hubspot?: string
+        folk?: string
+        intercom?: string
+        plain?: string
+        posthog?: string
+        ashby?: string
+      } = {}
       const writes: { provider: keyof typeof ids; config: Record<string, unknown>; token?: string }[] = []
       if (form.slackChannel.trim() || tokens.slack.trim() || saved.slack) {
         writes.push({
@@ -127,6 +163,45 @@ export function AutomationSettings() {
           ...(tokens.hubspot.trim() ? { token: tokens.hubspot.trim() } : {}),
         })
       }
+      if (form.logFolk || form.folkEmail.trim() || tokens.folk.trim() || saved.folk) {
+        writes.push({
+          provider: 'folk',
+          config: { email: form.folkEmail.trim(), logFolk: form.logFolk },
+          ...(tokens.folk.trim() ? { token: tokens.folk.trim() } : {}),
+        })
+      }
+      if (form.logIntercom || form.intercomEmail.trim() || tokens.intercom.trim() || saved.intercom) {
+        writes.push({
+          provider: 'intercom',
+          config: { email: form.intercomEmail.trim(), region: form.intercomRegion, logIntercom: form.logIntercom },
+          ...(tokens.intercom.trim() ? { token: tokens.intercom.trim() } : {}),
+        })
+      }
+      if (form.logPlain || form.plainEmail.trim() || tokens.plain.trim() || saved.plain) {
+        writes.push({
+          provider: 'plain',
+          config: { email: form.plainEmail.trim(), logPlain: form.logPlain },
+          ...(tokens.plain.trim() ? { token: tokens.plain.trim() } : {}),
+        })
+      }
+      if (form.logPosthog || form.posthogHost.trim() || form.posthogDistinctId.trim() || tokens.posthog.trim() || saved.posthog) {
+        writes.push({
+          provider: 'posthog',
+          config: {
+            host: form.posthogHost.trim(),
+            distinctId: form.posthogDistinctId.trim(),
+            logPosthog: form.logPosthog,
+          },
+          ...(tokens.posthog.trim() ? { token: tokens.posthog.trim() } : {}),
+        })
+      }
+      if (form.logAshby || form.ashbyEmail.trim() || tokens.ashby.trim() || saved.ashby) {
+        writes.push({
+          provider: 'ashby',
+          config: { email: form.ashbyEmail.trim(), logAshby: form.logAshby },
+          ...(tokens.ashby.trim() ? { token: tokens.ashby.trim() } : {}),
+        })
+      }
       for (const write of writes) {
         const savedRow = await saveIntegration(access, write)
         if (!savedRow.ok) {
@@ -149,7 +224,7 @@ export function AutomationSettings() {
         return
       }
       setRuleId(stored.rule.id)
-      setTokens({ slack: '', notion: '', linear: '', hubspot: '' })
+      setTokens({ slack: '', notion: '', linear: '', hubspot: '', folk: '', intercom: '', plain: '', posthog: '', ashby: '' })
       setMessage(draft.enabled ? 'Automation saved. It runs when the trigger fires.' : 'Automation saved and turned off.')
     } finally {
       setBusy(false)
@@ -310,6 +385,218 @@ export function AutomationSettings() {
         />
         <div className="pop-row">
           <div>
+            <p className="set-label">folk note</p>
+            <p className="help">Add a public CRM note on the person whose email matches.</p>
+          </div>
+          <div className="pop-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.logFolk}
+              aria-label="Log meeting notes to folk"
+              className={form.logFolk ? 'switch on' : 'switch'}
+              disabled={busy}
+              onClick={() => patch({ logFolk: !form.logFolk })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+        <Field
+          title="folk email"
+          help="Optional. Meeting attendee emails are used when this is empty. Skips when no person matches."
+          value={form.folkEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(folkEmail) => patch({ folkEmail })}
+        />
+        <TokenRow
+          title="folk API key"
+          help={saved.folk ? 'A folk API key is already saved.' : 'Bearer key from folk settings.'}
+          value={tokens.folk}
+          placeholder={saved.folk ? 'Key saved' : 'folk API key'}
+          disabled={busy}
+          onChange={(folk) => setTokens((current) => ({ ...current, folk }))}
+        />
+        <div className="pop-row">
+          <div>
+            <p className="set-label">Intercom note</p>
+            <p className="help">Note the open conversation when one exists, otherwise note the contact.</p>
+          </div>
+          <div className="pop-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.logIntercom}
+              aria-label="Log meeting notes to Intercom"
+              className={form.logIntercom ? 'switch on' : 'switch'}
+              disabled={busy}
+              onClick={() => patch({ logIntercom: !form.logIntercom })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+        <Field
+          title="Intercom email"
+          help="Optional contact email. Skips when Intercom has no contact with that address."
+          value={form.intercomEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(intercomEmail) => patch({ intercomEmail })}
+        />
+        <div className="pop-row stack">
+          <div>
+            <p className="set-label">Intercom region</p>
+            <p className="help">Workspace region for api.intercom.io, the EU host, or the AU host.</p>
+          </div>
+          <div className="pop-control">
+            <div className="seg" role="radiogroup" aria-label="Intercom region">
+              {(
+                [
+                  ['us', 'US'],
+                  ['eu', 'EU'],
+                  ['au', 'AU'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.intercomRegion === id}
+                  className={form.intercomRegion === id ? 'on' : ''}
+                  disabled={busy}
+                  onClick={() => patch({ intercomRegion: id })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <TokenRow
+          title="Intercom token"
+          help={saved.intercom ? 'An Intercom token is already saved.' : 'Access token with contact and conversation write.'}
+          value={tokens.intercom}
+          placeholder={saved.intercom ? 'Token saved' : 'Intercom access token'}
+          disabled={busy}
+          onChange={(intercom) => setTokens((current) => ({ ...current, intercom }))}
+        />
+        <div className="pop-row">
+          <div>
+            <p className="set-label">Plain thread</p>
+            <p className="help">Upsert the customer by email and open a thread with the summary.</p>
+          </div>
+          <div className="pop-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.logPlain}
+              aria-label="Log meeting notes to Plain"
+              className={form.logPlain ? 'switch on' : 'switch'}
+              disabled={busy}
+              onClick={() => patch({ logPlain: !form.logPlain })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+        <Field
+          title="Plain email"
+          help="Customer email. Creates the customer when Plain does not have one yet."
+          value={form.plainEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(plainEmail) => patch({ plainEmail })}
+        />
+        <TokenRow
+          title="Plain API key"
+          help={saved.plain ? 'A Plain API key is already saved.' : 'Key with customer and thread create.'}
+          value={tokens.plain}
+          placeholder={saved.plain ? 'Key saved' : 'plainApiKey_…'}
+          disabled={busy}
+          onChange={(plain) => setTokens((current) => ({ ...current, plain }))}
+        />
+        <div className="pop-row">
+          <div>
+            <p className="set-label">PostHog event</p>
+            <p className="help">Capture meeting_ready with the title and summary on the project.</p>
+          </div>
+          <div className="pop-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.logPosthog}
+              aria-label="Send meeting_ready to PostHog"
+              className={form.logPosthog ? 'switch on' : 'switch'}
+              disabled={busy}
+              onClick={() => patch({ logPosthog: !form.logPosthog })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+        <Field
+          title="PostHog host"
+          help="Ingest host. Leave blank for https://us.i.posthog.com. EU is https://eu.i.posthog.com."
+          value={form.posthogHost}
+          placeholder="https://us.i.posthog.com"
+          disabled={busy}
+          onChange={(posthogHost) => patch({ posthogHost })}
+        />
+        <Field
+          title="PostHog distinct id"
+          help="Optional. Uses the attendee email, then the meeting id."
+          value={form.posthogDistinctId}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(posthogDistinctId) => patch({ posthogDistinctId })}
+        />
+        <TokenRow
+          title="PostHog project key"
+          help={saved.posthog ? 'A PostHog project key is already saved.' : 'Project API key, not a personal key.'}
+          value={tokens.posthog}
+          placeholder={saved.posthog ? 'Key saved' : 'phc_…'}
+          disabled={busy}
+          onChange={(posthog) => setTokens((current) => ({ ...current, posthog }))}
+        />
+        <div className="pop-row">
+          <div>
+            <p className="set-label">Ashby note</p>
+            <p className="help">Add a candidate note when the email matches. Skips when it does not.</p>
+          </div>
+          <div className="pop-control">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={form.logAshby}
+              aria-label="Log meeting notes to Ashby"
+              className={form.logAshby ? 'switch on' : 'switch'}
+              disabled={busy}
+              onClick={() => patch({ logAshby: !form.logAshby })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+        <Field
+          title="Ashby email"
+          help="Optional candidate email. A match with an application is noted on that candidate."
+          value={form.ashbyEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(ashbyEmail) => patch({ ashbyEmail })}
+        />
+        <TokenRow
+          title="Ashby API key"
+          help={saved.ashby ? 'An Ashby API key is already saved.' : 'Key with candidates read and write.'}
+          value={tokens.ashby}
+          placeholder={saved.ashby ? 'Key saved' : 'Ashby API key'}
+          disabled={busy}
+          onChange={(ashby) => setTokens((current) => ({ ...current, ashby }))}
+        />
+        <div className="pop-row">
+          <div>
             <p className="set-label">Save</p>
             <p className="help">Stores the rule and destinations on your annotated account.</p>
           </div>
@@ -376,9 +663,9 @@ function TokenRow({
   value: string
   placeholder: string
   disabled: boolean
-  connectLabel: string
+  connectLabel?: string
   onChange: (value: string) => void
-  onConnect: () => void
+  onConnect?: () => void
 }) {
   return (
     <div className="pop-row stack">
@@ -397,11 +684,13 @@ function TokenRow({
           spellCheck={false}
           onChange={(event) => onChange(event.target.value)}
         />
-        <div className="head-actions">
-          <button type="button" className="btn small ghost" disabled={disabled} onClick={onConnect}>
-            {connectLabel}
-          </button>
-        </div>
+        {onConnect && connectLabel ? (
+          <div className="head-actions">
+            <button type="button" className="btn small ghost" disabled={disabled} onClick={onConnect}>
+              {connectLabel}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   )
