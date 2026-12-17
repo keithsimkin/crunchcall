@@ -3,6 +3,13 @@ import * as notion from './notion.mjs'
 import * as linear from './linear.mjs'
 import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
+import * as salesforce from './salesforce.mjs'
+import * as attio from './attio.mjs'
+import * as gmail from './gmail.mjs'
+import * as outlook from './outlook.mjs'
+import * as asana from './asana.mjs'
+import * as monday from './monday.mjs'
+import * as zoho from './zoho.mjs'
 import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
@@ -11,6 +18,13 @@ const MAP = {
   linear,
   hubspot,
   webhook,
+  salesforce,
+  attio,
+  gmail,
+  outlook,
+  asana,
+  monday,
+  zoho,
 }
 
 export function getConnector(name) {

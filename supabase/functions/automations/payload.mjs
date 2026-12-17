@@ -63,3 +63,40 @@ export function htmlEscape(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 }
+
+export function textSetting(options, config, key) {
+  const fromOptions = options && options[key]
+  if (typeof fromOptions === 'string' && fromOptions.trim()) return fromOptions.trim()
+  const fromConfig = config && config[key]
+  if (typeof fromConfig === 'string' && fromConfig.trim()) return fromConfig.trim()
+  return ''
+}
+
+export function meetingSubject(meeting) {
+  return String((meeting && meeting.title) || 'Meeting').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || 'Meeting'
+}
+
+export function actionTargets(meeting) {
+  if (meeting && meeting.actionItem && meeting.actionItem.text) return [meeting.actionItem]
+  const items = Array.isArray(meeting && meeting.actionItems) ? meeting.actionItems.filter((item) => item && item.text) : []
+  if (items.length) return items.slice(0, 20)
+  return [{ text: meetingSubject(meeting) }]
+}
+
+function pushEmails(raw, into) {
+  if (typeof raw !== 'string') return
+  for (const part of raw.split(/[,;\s]+/)) {
+    const email = part.trim()
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) into.push(email.slice(0, 200))
+  }
+}
+
+export function recipientList(meeting, options, config) {
+  const found = []
+  pushEmails(options && options.to, found)
+  pushEmails(config && config.to, found)
+  if (!found.length && Array.isArray(meeting && meeting.emails)) {
+    for (const email of meeting.emails) pushEmails(email, found)
+  }
+  return [...new Set(found)].slice(0, 10)
+}

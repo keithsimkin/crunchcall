@@ -1,3 +1,4 @@
+import type { OAuthProvider } from './draft'
 import { SITE_URL } from '../../ui/useLicense'
 
 export type IntegrationRecord = {
@@ -84,7 +85,7 @@ export async function saveRule(
   return { ok: true as const, rule: rule as RuleRecord }
 }
 
-export async function startOAuth(token: string, provider: 'slack' | 'notion' | 'linear' | 'hubspot') {
+export async function startOAuth(token: string, provider: OAuthProvider) {
   const result = await api(token, `/api/integrations/${provider}/oauth/start`)
   if (!result.ok) return result
   const url = result.payload.url

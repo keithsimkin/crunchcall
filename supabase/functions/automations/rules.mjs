@@ -1,4 +1,17 @@
-const CONNECTORS = new Set(['slack', 'notion', 'linear', 'hubspot', 'webhook'])
+const CONNECTORS = new Set([
+  'slack',
+  'notion',
+  'linear',
+  'hubspot',
+  'webhook',
+  'salesforce',
+  'attio',
+  'gmail',
+  'outlook',
+  'asana',
+  'monday',
+  'zoho',
+])
 
 const TRIGGER_ALIASES = {
   meeting_ready: 'meeting.ready',

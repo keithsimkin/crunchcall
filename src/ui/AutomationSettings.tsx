@@ -4,13 +4,15 @@ import {
   emptyForm,
   formFromRemote,
   type AutomationForm,
+  type AutomationIds,
   type AutomationTrigger,
+  type OAuthProvider,
 } from '../features/automations/draft'
 import { loadAutomations, saveIntegration, saveRule, startOAuth } from '../features/automations/client'
 import { desktopAccessToken } from './desktopSiteAuth'
 
 const REASONS: Record<string, string> = {
-  actions: 'Add a Slack channel, Notion database, webhook URL, Linear team, or turn on HubSpot.',
+  actions: 'Add a destination: Slack, Notion, a webhook, Linear, HubSpot, Salesforce, Attio, Gmail, Outlook, Asana, monday, or Zoho.',
   ssrf: 'That webhook URL is not allowed. Use a public https address.',
   invalid_url: 'Enter a public https webhook URL.',
   oauth_not_configured: 'OAuth is not configured for this connector yet. Paste an access token instead.',
@@ -24,11 +26,62 @@ function reasonText(reason: string) {
   return REASONS[reason] || 'Automations could not be saved. Try again in a moment.'
 }
 
+const TOKEN_PROVIDERS: OAuthProvider[] = [
+  'slack',
+  'notion',
+  'linear',
+  'hubspot',
+  'salesforce',
+  'attio',
+  'gmail',
+  'outlook',
+  'asana',
+  'monday',
+  'zoho',
+]
+
+function emptyTokens() {
+  return {
+    slack: '',
+    notion: '',
+    linear: '',
+    hubspot: '',
+    salesforce: '',
+    attio: '',
+    gmail: '',
+    outlook: '',
+    asana: '',
+    monday: '',
+    zoho: '',
+  }
+}
+
+function credentialFlags(integrations: { provider: string; hasCredentials?: boolean }[]) {
+  const flags = {
+    slack: false,
+    notion: false,
+    linear: false,
+    hubspot: false,
+    salesforce: false,
+    attio: false,
+    gmail: false,
+    outlook: false,
+    asana: false,
+    monday: false,
+    zoho: false,
+  }
+  for (const item of integrations) {
+    if (!item.hasCredentials) continue
+    if (TOKEN_PROVIDERS.includes(item.provider as OAuthProvider)) flags[item.provider as OAuthProvider] = true
+  }
+  return flags
+}
+
 export function AutomationSettings() {
   const [form, setForm] = useState<AutomationForm>(emptyForm)
   const [ruleId, setRuleId] = useState<string | null>(null)
-  const [tokens, setTokens] = useState({ slack: '', notion: '', linear: '', hubspot: '' })
-  const [saved, setSaved] = useState({ slack: false, notion: false, linear: false, hubspot: false })
+  const [tokens, setTokens] = useState(emptyTokens)
+  const [saved, setSaved] = useState(credentialFlags([]))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -43,12 +96,7 @@ export function AutomationSettings() {
       const next = formFromRemote(loaded.rules, loaded.integrations)
       setForm(next.form)
       setRuleId(next.ruleId)
-      setSaved({
-        slack: Boolean(loaded.integrations.find((item) => item.provider === 'slack' && item.hasCredentials)),
-        notion: Boolean(loaded.integrations.find((item) => item.provider === 'notion' && item.hasCredentials)),
-        linear: Boolean(loaded.integrations.find((item) => item.provider === 'linear' && item.hasCredentials)),
-        hubspot: Boolean(loaded.integrations.find((item) => item.provider === 'hubspot' && item.hasCredentials)),
-      })
+      setSaved(credentialFlags(loaded.integrations))
     })()
     return () => {
       live = false
@@ -59,7 +107,7 @@ export function AutomationSettings() {
     setForm((current) => ({ ...current, ...next }))
   }
 
-  async function connect(provider: 'slack' | 'notion' | 'linear' | 'hubspot') {
+  async function connect(provider: OAuthProvider) {
     setBusy(true)
     setError('')
     setMessage('')
@@ -94,7 +142,7 @@ export function AutomationSettings() {
         return
       }
       const access = session.access_token
-      const ids: { slack?: string; notion?: string; webhook?: string; linear?: string; hubspot?: string } = {}
+      const ids: AutomationIds = {}
       const writes: { provider: keyof typeof ids; config: Record<string, unknown>; token?: string }[] = []
       if (form.slackChannel.trim() || tokens.slack.trim() || saved.slack) {
         writes.push({
@@ -127,6 +175,63 @@ export function AutomationSettings() {
           ...(tokens.hubspot.trim() ? { token: tokens.hubspot.trim() } : {}),
         })
       }
+      if (form.logSalesforce || form.salesforceEmail.trim() || form.salesforceInstanceUrl.trim() || tokens.salesforce.trim() || saved.salesforce) {
+        writes.push({
+          provider: 'salesforce',
+          config: {
+            email: form.salesforceEmail.trim(),
+            instanceUrl: form.salesforceInstanceUrl.trim(),
+            logNotes: form.logSalesforce,
+          },
+          ...(tokens.salesforce.trim() ? { token: tokens.salesforce.trim() } : {}),
+        })
+      }
+      if (form.logAttio || form.attioEmail.trim() || tokens.attio.trim() || saved.attio) {
+        writes.push({
+          provider: 'attio',
+          config: { email: form.attioEmail.trim(), logNotes: form.logAttio },
+          ...(tokens.attio.trim() ? { token: tokens.attio.trim() } : {}),
+        })
+      }
+      if (form.saveGmail || form.gmailTo.trim() || tokens.gmail.trim() || saved.gmail) {
+        writes.push({
+          provider: 'gmail',
+          config: { to: form.gmailTo.trim() },
+          ...(tokens.gmail.trim() ? { token: tokens.gmail.trim() } : {}),
+        })
+      }
+      if (form.saveOutlook || form.outlookTo.trim() || tokens.outlook.trim() || saved.outlook) {
+        writes.push({
+          provider: 'outlook',
+          config: { to: form.outlookTo.trim() },
+          ...(tokens.outlook.trim() ? { token: tokens.outlook.trim() } : {}),
+        })
+      }
+      if (form.asanaProjectId.trim() || tokens.asana.trim() || saved.asana) {
+        writes.push({
+          provider: 'asana',
+          config: { projectId: form.asanaProjectId.trim() },
+          ...(tokens.asana.trim() ? { token: tokens.asana.trim() } : {}),
+        })
+      }
+      if (form.mondayBoardId.trim() || form.mondayGroupId.trim() || tokens.monday.trim() || saved.monday) {
+        writes.push({
+          provider: 'monday',
+          config: { boardId: form.mondayBoardId.trim(), groupId: form.mondayGroupId.trim() },
+          ...(tokens.monday.trim() ? { token: tokens.monday.trim() } : {}),
+        })
+      }
+      if (form.logZoho || form.zohoEmail.trim() || form.zohoApiDomain.trim() || tokens.zoho.trim() || saved.zoho) {
+        writes.push({
+          provider: 'zoho',
+          config: {
+            email: form.zohoEmail.trim(),
+            apiDomain: form.zohoApiDomain.trim(),
+            logNotes: form.logZoho,
+          },
+          ...(tokens.zoho.trim() ? { token: tokens.zoho.trim() } : {}),
+        })
+      }
       for (const write of writes) {
         const savedRow = await saveIntegration(access, write)
         if (!savedRow.ok) {
@@ -149,7 +254,7 @@ export function AutomationSettings() {
         return
       }
       setRuleId(stored.rule.id)
-      setTokens({ slack: '', notion: '', linear: '', hubspot: '' })
+      setTokens(emptyTokens())
       setMessage(draft.enabled ? 'Automation saved. It runs when the trigger fires.' : 'Automation saved and turned off.')
     } finally {
       setBusy(false)
@@ -308,6 +413,196 @@ export function AutomationSettings() {
           onChange={(hubspot) => setTokens((current) => ({ ...current, hubspot }))}
           onConnect={() => void connect('hubspot')}
         />
+        <SwitchRow
+          title="Salesforce note"
+          help="Find a Contact or Lead by email and add a note plus a completed task."
+          checked={form.logSalesforce}
+          label="Log meeting notes to Salesforce"
+          disabled={busy}
+          onClick={() => patch({ logSalesforce: !form.logSalesforce })}
+        />
+        <Field
+          title="Salesforce email"
+          help="Optional. Attendee emails are used when this is empty."
+          value={form.salesforceEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(salesforceEmail) => patch({ salesforceEmail })}
+        />
+        <Field
+          title="Salesforce instance"
+          help="Required for a pasted token, for example https://yourcompany.my.salesforce.com. OAuth stores this for you."
+          value={form.salesforceInstanceUrl}
+          placeholder="https://yourcompany.my.salesforce.com"
+          disabled={busy}
+          onChange={(salesforceInstanceUrl) => patch({ salesforceInstanceUrl })}
+        />
+        <TokenRow
+          title="Salesforce token"
+          help={saved.salesforce ? 'A Salesforce token is already saved.' : 'Paste an access token, or connect OAuth.'}
+          value={tokens.salesforce}
+          placeholder={saved.salesforce ? 'Token saved' : 'Access token'}
+          disabled={busy}
+          connectLabel="Connect Salesforce"
+          onChange={(salesforce) => setTokens((current) => ({ ...current, salesforce }))}
+          onConnect={() => void connect('salesforce')}
+        />
+        <SwitchRow
+          title="Attio note"
+          help="Add a note on the person with this email. Creates the person when they are not in Attio yet."
+          checked={form.logAttio}
+          label="Log meeting notes to Attio"
+          disabled={busy}
+          onClick={() => patch({ logAttio: !form.logAttio })}
+        />
+        <Field
+          title="Attio email"
+          help="Optional person email. Attendee emails are used when this is empty."
+          value={form.attioEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(attioEmail) => patch({ attioEmail })}
+        />
+        <TokenRow
+          title="Attio token"
+          help={saved.attio ? 'An Attio token is already saved.' : 'Paste an access token, or connect OAuth.'}
+          value={tokens.attio}
+          placeholder={saved.attio ? 'Token saved' : 'Access token'}
+          disabled={busy}
+          connectLabel="Connect Attio"
+          onChange={(attio) => setTokens((current) => ({ ...current, attio }))}
+          onConnect={() => void connect('attio')}
+        />
+        <SwitchRow
+          title="Gmail draft"
+          help="Save the summary as a Gmail draft. Sending stays off unless the rule sets send."
+          checked={form.saveGmail}
+          label="Save a Gmail draft"
+          disabled={busy}
+          onClick={() => patch({ saveGmail: !form.saveGmail })}
+        />
+        <Field
+          title="Gmail to"
+          help="Optional recipients. Attendee emails are used when this is empty."
+          value={form.gmailTo}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(gmailTo) => patch({ gmailTo })}
+        />
+        <TokenRow
+          title="Gmail token"
+          help={saved.gmail ? 'A Gmail token is already saved.' : 'Paste an access token with gmail.compose, or connect OAuth.'}
+          value={tokens.gmail}
+          placeholder={saved.gmail ? 'Token saved' : 'ya29…'}
+          disabled={busy}
+          connectLabel="Connect Gmail"
+          onChange={(gmail) => setTokens((current) => ({ ...current, gmail }))}
+          onConnect={() => void connect('gmail')}
+        />
+        <SwitchRow
+          title="Outlook draft"
+          help="Save the summary as an Outlook draft. Sending stays off unless the rule sets send."
+          checked={form.saveOutlook}
+          label="Save an Outlook draft"
+          disabled={busy}
+          onClick={() => patch({ saveOutlook: !form.saveOutlook })}
+        />
+        <Field
+          title="Outlook to"
+          help="Optional recipients. Attendee emails are used when this is empty."
+          value={form.outlookTo}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(outlookTo) => patch({ outlookTo })}
+        />
+        <TokenRow
+          title="Outlook token"
+          help={saved.outlook ? 'An Outlook token is already saved.' : 'Paste a Graph access token, or connect OAuth.'}
+          value={tokens.outlook}
+          placeholder={saved.outlook ? 'Token saved' : 'Access token'}
+          disabled={busy}
+          connectLabel="Connect Outlook"
+          onChange={(outlook) => setTokens((current) => ({ ...current, outlook }))}
+          onConnect={() => void connect('outlook')}
+        />
+        <Field
+          title="Asana project"
+          help="Project ID or an Asana URL. One task is created for each action item."
+          value={form.asanaProjectId}
+          placeholder="Project ID"
+          disabled={busy}
+          onChange={(asanaProjectId) => patch({ asanaProjectId })}
+        />
+        <TokenRow
+          title="Asana token"
+          help={saved.asana ? 'An Asana token is already saved.' : 'Personal access token or OAuth access token.'}
+          value={tokens.asana}
+          placeholder={saved.asana ? 'Token saved' : 'Access token'}
+          disabled={busy}
+          connectLabel="Connect Asana"
+          onChange={(asana) => setTokens((current) => ({ ...current, asana }))}
+          onConnect={() => void connect('asana')}
+        />
+        <Field
+          title="monday board"
+          help="Board ID or a monday.com board URL. One item is created for each action item."
+          value={form.mondayBoardId}
+          placeholder="Board ID"
+          disabled={busy}
+          onChange={(mondayBoardId) => patch({ mondayBoardId })}
+        />
+        <Field
+          title="monday group"
+          help="Optional group ID. Items land in the board default group when this is empty."
+          value={form.mondayGroupId}
+          placeholder="topics"
+          disabled={busy}
+          onChange={(mondayGroupId) => patch({ mondayGroupId })}
+        />
+        <TokenRow
+          title="monday token"
+          help={saved.monday ? 'A monday token is already saved.' : 'Paste a personal API token, or connect OAuth.'}
+          value={tokens.monday}
+          placeholder={saved.monday ? 'Token saved' : 'API token'}
+          disabled={busy}
+          connectLabel="Connect monday"
+          onChange={(monday) => setTokens((current) => ({ ...current, monday }))}
+          onConnect={() => void connect('monday')}
+        />
+        <SwitchRow
+          title="Zoho note"
+          help="Find a contact by email and add a CRM note."
+          checked={form.logZoho}
+          label="Log meeting notes to Zoho CRM"
+          disabled={busy}
+          onClick={() => patch({ logZoho: !form.logZoho })}
+        />
+        <Field
+          title="Zoho email"
+          help="Optional contact email. Attendee emails are used when this is empty."
+          value={form.zohoEmail}
+          placeholder="ada@example.com"
+          disabled={busy}
+          onChange={(zohoEmail) => patch({ zohoEmail })}
+        />
+        <Field
+          title="Zoho API domain"
+          help="Optional. Use https://www.zohoapis.eu or another data-center host. OAuth stores this when Zoho returns it."
+          value={form.zohoApiDomain}
+          placeholder="https://www.zohoapis.com"
+          disabled={busy}
+          onChange={(zohoApiDomain) => patch({ zohoApiDomain })}
+        />
+        <TokenRow
+          title="Zoho token"
+          help={saved.zoho ? 'A Zoho token is already saved.' : 'Paste an OAuth access token, or connect Zoho.'}
+          value={tokens.zoho}
+          placeholder={saved.zoho ? 'Token saved' : 'Access token'}
+          disabled={busy}
+          connectLabel="Connect Zoho"
+          onChange={(zoho) => setTokens((current) => ({ ...current, zoho }))}
+          onConnect={() => void connect('zoho')}
+        />
         <div className="pop-row">
           <div>
             <p className="set-label">Save</p>
@@ -323,6 +618,44 @@ export function AutomationSettings() {
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </section>
+  )
+}
+
+function SwitchRow({
+  title,
+  help,
+  checked,
+  label,
+  disabled,
+  onClick,
+}: {
+  title: string
+  help: string
+  checked: boolean
+  label: string
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <div className="pop-row">
+      <div>
+        <p className="set-label">{title}</p>
+        <p className="help">{help}</p>
+      </div>
+      <div className="pop-control">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          className={checked ? 'switch on' : 'switch'}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          <span />
+        </button>
+      </div>
+    </div>
   )
 }
 
