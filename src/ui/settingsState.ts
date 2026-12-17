@@ -55,9 +55,9 @@ export const settingsItems: { id: SettingsSection; label: string; hint: string; 
   {
     id: 'cloud',
     label: 'Cloud',
-    hint: 'Account, upload, automations',
+    hint: 'Account, upload, bot, automations',
     icon: ExportIcon,
-    find: 'cloud sync account sign in magic link upload meeting annotated.click supabase automations slack notion linear hubspot webhook rule channel database',
+    find: 'cloud sync account sign in magic link upload meeting annotated.click supabase automations slack notion linear hubspot webhook rule channel database bot recall meet zoom teams schedule',
   },
 ]
 

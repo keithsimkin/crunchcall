@@ -110,6 +110,18 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/api/meetings"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/meetings/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/automations/*"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/automations/:splat"
 status = 200
@@ -161,6 +173,16 @@ status = 200
 
 [[redirects]]
 from = "/terms"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/meetings"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/meetings/*"
 to = "/index.html"
 status = 200
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
   isUnlocked,
+  meetingIdFromPath,
   needsLicensePrompt,
   PURCHASE_URL,
   REDEEM_URL,
@@ -35,6 +36,12 @@ test('buy and account are site pages, and the installer link defaults to annotat
   expect(sitePage('/account/done')).toBe('account')
   expect(sitePage('/privacy')).toBe('privacy')
   expect(sitePage('/terms')).toBe('terms')
+  expect(sitePage('/meetings')).toBe('meeting')
+  expect(sitePage('/meetings/00000000-0000-4000-8000-000000000001')).toBe('meeting')
+  expect(meetingIdFromPath('/meetings')).toBeNull()
+  expect(meetingIdFromPath('/meetings/00000000-0000-4000-8000-000000000001')).toBe(
+    '00000000-0000-4000-8000-000000000001',
+  )
   expect(sitePage('/')).toBeNull()
   expect(windowsInstallerUrl('')).toBe('https://annotated.click/annotated-setup.exe')
   expect(windowsInstallerUrl('https://annotated.click/annotated-setup.exe')).toBe(

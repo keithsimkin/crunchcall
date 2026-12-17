@@ -31,7 +31,9 @@ import {
   type SupportActionId,
 } from './settingsState'
 import { appVersion } from './updates'
+import { scheduleMeetingBot } from '../features/bot/schedule'
 import { buildMeetingSyncPayload } from '../features/sync/buildPayload'
+import { rememberSyncedMeeting } from '../features/sync/library'
 import { uploadMeetingSync } from '../features/sync/upload'
 import { readLastFinishedMeeting } from '../features/desk/store'
 import {
@@ -42,7 +44,7 @@ import {
   readSiteAuthStatus,
   signOutDesktopSite,
 } from './desktopSiteAuth'
-import { ACCOUNT_URL, BUY_URL, type LicenseDesk } from './useLicense'
+import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
 import { AutomationSettings } from './AutomationSettings'
 
@@ -80,7 +82,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click to upload finished meetings when sync is live.',
+    lede: 'Sign in with the same email as annotated.click. Upload a finished meeting, send a Pro bot to Meet, Zoom, or Teams, or post notes through automations. Listening on this PC stays local.',
   },
 }
 
@@ -1060,6 +1062,7 @@ function CloudPage() {
   const desktop = desktopSiteAuthAvailable()
   const [auth, setAuth] = useState<SiteAuthStatus | null>(null)
   const [email, setEmail] = useState('')
+  const [meetingUrl, setMeetingUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -1131,7 +1134,34 @@ function CloudPage() {
         setError(result.message)
         return
       }
-      setMessage(`Uploaded “${bundle.meeting.title}” to the cloud.`)
+      rememberSyncedMeeting(bundle.meeting.id)
+      setMessage(
+        result.meetingId
+          ? `Uploaded “${bundle.meeting.title}” to the cloud. Open ${SITE_URL}/meetings/${result.meetingId}`
+          : `Uploaded “${bundle.meeting.title}” to the cloud.`,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendBot() {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const token = await desktopAccessToken()
+      if (!token?.ok) {
+        setError('Sign in to your annotated account first.')
+        return
+      }
+      const result = await scheduleMeetingBot(token.access_token, meetingUrl)
+      if (!result.ok) {
+        setError(result.message)
+        return
+      }
+      setMeetingUrl('')
+      setMessage('Bot scheduled. It will join that meeting from the cloud.')
     } finally {
       setBusy(false)
     }
@@ -1141,7 +1171,7 @@ function CloudPage() {
     return (
       <div className="page-stack">
         <Section label="Cloud library">
-          <Row title="Account" help="Open the Windows app to sign in and upload meetings.">
+          <Row title="Account" help="Open the Windows app to sign in, upload meetings, or send a Pro bot to a Meet, Zoom, or Teams link.">
             <span className="pop-value">Desktop app</span>
           </Row>
         </Section>
@@ -1207,10 +1237,39 @@ function CloudPage() {
         )}
       </Section>
       <Section label="Upload">
-        <Row title="Upload last meeting" help="POSTs the most recently finished meeting to annotated.click (Phase 0 stub).">
+        <Row title="Upload last meeting" help="Sends the newest finished meeting to your cloud library. Ask uses that library once it is uploaded.">
           <button type="button" className="btn small primary" disabled={busy || !auth?.signedIn} onClick={() => void uploadLast()}>
             Upload last meeting
           </button>
+        </Row>
+      </Section>
+      <Section label="Meeting bot">
+        <Row
+          title="Meeting link"
+          help="Pro sends an Annotated bot to this Google Meet, Zoom, or Teams link. Listening on this PC is unchanged."
+          stack
+        >
+          <input
+            className="name-field"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://meet.google.com/abc-defg-hij"
+            value={meetingUrl}
+            disabled={busy || !auth?.signedIn}
+            onChange={(event) => setMeetingUrl(event.target.value)}
+          />
+          <div className="head-actions">
+            <button
+              type="button"
+              className="btn small primary"
+              disabled={busy || !auth?.signedIn || !meetingUrl.trim()}
+              onClick={() => void sendBot()}
+            >
+              Send bot
+            </button>
+          </div>
         </Row>
       </Section>
       {auth?.signedIn ? <AutomationSettings /> : null}

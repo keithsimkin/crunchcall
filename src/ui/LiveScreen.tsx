@@ -6,6 +6,7 @@ import { engineById } from '../features/engines/catalog'
 import { appendUtterance, createLiveMeeting, finishMeeting, listUtterances, readMeeting } from '../features/desk/store'
 import { toUtterance, type EngineUtterance } from '../features/desk/present'
 import { draftFromLines, parseWriterNotes, renderMarkdown } from '../features/notes/draft'
+import { NOTES_WRITER_SYSTEM } from '../features/notes/writerPrompt'
 import type { CueId } from './settingsState'
 import { productLive, type LiveLine } from './fixtures'
 
@@ -454,7 +455,7 @@ export function LiveScreen({
     if (writerReady && spoken.length && engineAvailable()) {
       const result = await callEngine('writer.complete', {
         moduleId: writerId,
-        system: 'You write meeting notes. Return only JSON with keys summary, takeaways, actions, markdown. actions items have text, owner, due. Use null when owner or due is unknown. Do not invent facts.',
+        system: NOTES_WRITER_SYSTEM,
         prompt: spoken.map((line) => `${line.speaker}: ${line.text}`).join('\n'),
       })
       if (result.ok) {
