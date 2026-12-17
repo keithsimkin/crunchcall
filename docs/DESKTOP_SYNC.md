@@ -49,6 +49,21 @@ The schema has no retention-window column (no 30/90/unlimited setting). Deleting
 - A cloud-only note uses `DELETE /api/meetings/:id`.
 - A second delete for a client id that is already gone returns `{ "ok": true, "deleted": false }`.
 
+A successful upload is remembered on this PC. The success line includes `https://annotated.click/meetings/<cloud uuid>` when the server returns an id.
+
+## Cloud Ask
+
+Ask in the desktop app calls `POST /api/meetings/ask` when Settings shows you signed in **and** the question is about a meeting you have uploaded (or the library, once at least one meeting is uploaded).
+
+It stays on the local writer when:
+
+- you are signed out
+- nothing on this PC has been uploaded yet
+- the open note was never uploaded
+- you are on the live call or Dictate screen
+
+The desktop does not send the on-device model key. Cloud answers use the hosted or org writer configured on the meetings function. Model and secret names are in [MEETINGS_API.md](./MEETINGS_API.md).
+
 ## Test checklist
 
 | Step | Expected |

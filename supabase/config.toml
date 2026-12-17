@@ -8,6 +8,9 @@ verify_jwt = false
 [functions.billing]
 verify_jwt = false
 
+# Notes and Ask read ANNOTATED_WRITER_API_KEY (hosted) or WRITER_API_KEY (org BYOK).
+# Optional: ANNOTATED_WRITER_BASE_URL, ANNOTATED_WRITER_MODEL, WRITER_BASE_URL, WRITER_MODEL.
+# A per-request apiKey is BYOK for that call and is not stored.
 [functions.meetings]
 verify_jwt = false
 

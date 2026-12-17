@@ -14,6 +14,7 @@ import { emptyProfile, profileInitials, readProfile, writeProfile, type Profile 
 import { useSettingsState, type SettingsSection } from './ui/settingsState'
 import { eventMatchesChord } from './ui/shortcuts'
 import { AccountPage } from './ui/AccountPage'
+import { MeetingPage } from './ui/MeetingPage'
 import { BuyPage } from './ui/BuyPage'
 import { LegalPage } from './ui/LegalPage'
 import { LicensePrompt } from './ui/LicensePrompt'
@@ -547,6 +548,7 @@ export default function App() {
   }
   if (!desktop && page === 'buy') return <BuyPage />
   if (!desktop && page === 'account') return <AccountPage />
+  if (!desktop && page === 'meeting') return <MeetingPage />
   if (!desktop && page === 'privacy') return <LegalPage kind="privacy" />
   if (!desktop && page === 'terms') return <LegalPage kind="terms" />
   if (desktop && !license.status) return null

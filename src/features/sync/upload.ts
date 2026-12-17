@@ -2,6 +2,7 @@ import { readMeetingBundle } from '../desk/store'
 import { desktopAccessToken } from '../../ui/desktopSiteAuth'
 import { meetingsRequest } from './api'
 import { buildMeetingSyncPayload } from './buildPayload'
+import { rememberSyncedMeeting } from './library'
 import type { MeetingSyncPayload } from './types'
 
 export const MEETING_SYNC_UPLOAD_PATH = '/api/meetings/sync/upload'
@@ -23,6 +24,7 @@ export async function uploadMeetingSync(accessToken: string, payload: MeetingSyn
     return result
   }
   const body = result.body as { meetingId?: unknown } | null
+  if (payload.meeting.id) rememberSyncedMeeting(payload.meeting.id)
   return { ok: true, meetingId: typeof body?.meetingId === 'string' ? body.meetingId : undefined }
 }
 

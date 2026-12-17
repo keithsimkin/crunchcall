@@ -120,6 +120,8 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 
 **Goal:** Circleback-class post-call experience for synced meetings.
 
+**This track:** on `meeting.ready`, the meetings function writes summary, takeaways, and action items (desktop writer prompt; hosted key, org BYOK, or an extractive fallback). `POST /api/meetings/ask` searches Postgres FTS and returns citations. Desktop Ask uses that API for uploaded meetings and the local writer otherwise. `/meetings/:id` is a signed-in read-only viewer. Public share tokens are still a follow-up. See [`MEETINGS_API.md`](./MEETINGS_API.md).
+
 - Server-side note generation pipeline (reuse writer prompts; run on Edge or a small worker with BYOK org key / annotated-hosted model).
 - Cross-meeting FTS in Postgres + Ask API with citations.
 - Web meeting viewer (read-only) on annotated.click for share links (replaces deferred encrypted-links idea with real hosting).
