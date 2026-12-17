@@ -1,8 +1,10 @@
 import { callEngine, engineAvailable } from '../engines/call'
 import { engineById } from '../engines/catalog'
+import { askCloudMeetings, citationsToPulls } from './cloud'
 import { buildAskPack, localAskReply, type AskFocus } from './context'
 import { emptyAskTags, meetingsForTags, type AskTags } from './mentions'
 import { pullsForAsk, type AskPull } from './pulls'
+import { askRoute } from './route'
 import type { CalendarEvent } from '../calendar/ics'
 import type { MeetingRow, ProjectFolder } from '../../ui/fixtures'
 
@@ -33,6 +35,12 @@ export async function completeAsk(input: {
   folders: ProjectFolder[]
   upcoming: CalendarEvent[]
   tags?: AskTags
+  /** Set when the desktop session is signed in. Omitted on a local-only desk. */
+  cloud?: {
+    accessToken: string
+    syncedIds: string[]
+    ask?: typeof askCloudMeetings
+  } | null
 }): Promise<AskCompleteResult> {
   const question = input.question.trim()
   const tags = input.tags ?? emptyAskTags()
@@ -48,6 +56,36 @@ export async function completeAsk(input: {
       })
     : []
   if (!question) return { ok: false, message: 'Type a question first.', pulls }
+
+  if (input.cloud?.accessToken) {
+    const route = askRoute({
+      signedIn: true,
+      syncedIds: input.cloud.syncedIds,
+      focus: input.focus,
+      taggedMeetingIds,
+    })
+    if (route === 'cloud') {
+      const ask = input.cloud.ask ?? askCloudMeetings
+      const meetingId =
+        taggedMeetingIds.length === 1
+          ? taggedMeetingIds[0]
+          : input.focus.page === 'notes'
+            ? input.focus.meetingId
+            : undefined
+      try {
+        const cloud = await ask(input.cloud.accessToken, { question, meetingId })
+        if (!cloud.ok) return { ok: false, message: cloud.message, pulls }
+        return {
+          ok: true,
+          text: cloud.text,
+          source: cloud.source === 'writer' ? 'writer' : 'local',
+          pulls: citationsToPulls(cloud.citations),
+        }
+      } catch {
+        return { ok: false, message: 'Cloud Ask could not be reached. Try again in a moment.', pulls }
+      }
+    }
+  }
 
   const writer = engineById(input.writerId)
   const pack = buildAskPack({

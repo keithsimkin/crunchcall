@@ -113,6 +113,7 @@ export async function processConnectionTick({
     const scheduled = await schedule(decision.meetingUrl, event, {
       connectionId: connection.connection_id,
       accountEmail: connection.account_email,
+      userId: connection.user_id || '',
       meetingId: event.id,
     })
     if (scheduled.ok) {

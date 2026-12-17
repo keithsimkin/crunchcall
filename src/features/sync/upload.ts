@@ -5,7 +5,7 @@ export const MEETING_SYNC_UPLOAD_PATH = '/api/meetings/sync/upload'
 
 export const MEETING_SYNC_UPLOAD_URL = `${SITE_URL}${MEETING_SYNC_UPLOAD_PATH}`
 
-export type UploadResult = { ok: true } | { ok: false; message: string }
+export type UploadResult = { ok: true; meetingId?: string } | { ok: false; message: string }
 
 export async function uploadMeetingSync(accessToken: string, payload: MeetingSyncPayload): Promise<UploadResult> {
   const token = accessToken.trim()
@@ -43,5 +43,7 @@ export async function uploadMeetingSync(accessToken: string, payload: MeetingSyn
     }
   }
 
-  return { ok: true }
+  const body = (await response.json().catch(() => null)) as { meetingId?: unknown } | null
+  const meetingId = body && typeof body.meetingId === 'string' ? body.meetingId : undefined
+  return { ok: true, meetingId }
 }

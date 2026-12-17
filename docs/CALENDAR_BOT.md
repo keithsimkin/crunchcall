@@ -39,7 +39,7 @@ Set these as Supabase function secrets. `SUPABASE_URL` and `SUPABASE_SERVICE_ROL
 | --- | --- | --- |
 | `CRUNCHCALL_GOOGLE_CLIENT_SECRET` | Yes, to list a real calendar | Same desktop client secret as [`CALENDAR.md`](./CALENDAR.md). `GOOGLE_CLIENT_SECRET` is accepted as an alias. |
 | `CRUNCHCALL_GOOGLE_CLIENT_ID` | No | Defaults to the public desktop client id. `GOOGLE_CLIENT_ID` is an alias. |
-| `BOT_SCHEDULE_URL` | Yes, to create bots | Base URL of the bot function, for example `https://<project>.supabase.co/functions/v1/bot`. The worker POSTs `/api/bot/schedule`. |
+| `BOT_SCHEDULE_URL` | Yes, to create bots | Base URL of the bot function, for example `https://<project>.supabase.co/functions/v1/bot`. The worker POSTs `/api/bot/schedule` with the connection user's bearer token. |
 | `CALENDAR_BOT_CRON_SECRET` | Recommended | When set, live ticks and `/worker` require header `x-calendar-bot-cron` (or `Authorization: Bearer` with the same value). Fixture ticks used in tests stay open. |
 
 The Google client is the Desktop app client from [`CALENDAR.md`](./CALENDAR.md): Calendar API enabled, scope `https://www.googleapis.com/auth/calendar.readonly`, and the client secret present on refresh. Do not commit the secret.
@@ -64,6 +64,8 @@ curl -sS -X POST "https://<project>.supabase.co/functions/v1/calendar-bot/api/ca
 `runCalendarBotWorker(env)` is the same entrypoint for tests and a manual trigger.
 
 `POST /api/calendar-bot/tick` is the same loop and still accepts a `connectionId` plus fixture `events` for tests. The worker path ignores fixtures.
+
+`POST /api/bot/schedule` requires a Pro user's bearer token (see [`BOT.md`](./BOT.md)). The cron tick has no browser session, so the worker uses the service role to mint one for `calendar_bot_connections.user_id` (`GET /auth/v1/admin/users/{id}`, then `generate_link` and `verify`) and sends it as `Authorization`. The Google event id is `meetingId`, which the bot stores as the cloud meeting `client_id`. A missing token returns `no_user_token` and is not recorded as dispatched. Without `BOT_SCHEDULE_URL`, scheduling returns `no_schedule_url` unless tests inject `scheduleBot`.
 
 ### Tick (fixtures)
 

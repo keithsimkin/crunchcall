@@ -293,8 +293,14 @@ test('worker lists Google and schedules only inside the lead window', async () =
   })
   const soon = new Date(NOW + 60_000).toISOString()
   const later = new Date(NOW + 3_600_000).toISOString()
+  const scheduled = []
   const response = await runCalendarBotWorker(
-    { BOT_SCHEDULE_URL: 'https://project.supabase.co/functions/v1/bot', CRUNCHCALL_GOOGLE_CLIENT_SECRET: 'desktop-secret' },
+    {
+      BOT_SCHEDULE_URL: 'https://project.supabase.co/functions/v1/bot',
+      SUPABASE_URL: 'https://project.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+      CRUNCHCALL_GOOGLE_CLIENT_SECRET: 'desktop-secret',
+    },
     {
       store,
       now: () => Math.floor(NOW / 1000),
@@ -321,8 +327,18 @@ test('worker lists Google and schedules only inside the lead window', async () =
             ],
           })
         }
+        if (target.includes('/auth/v1/admin/users/')) {
+          return Response.json({ id: 'user-1', email: 'you@annotated.click' })
+        }
+        if (target.includes('/auth/v1/admin/generate_link')) {
+          return Response.json({ hashed_token: 'hash_demo' })
+        }
+        if (target.includes('/auth/v1/verify')) {
+          return Response.json({ access_token: 'pro-access-token' })
+        }
         bodies.push(JSON.parse(init.body))
-        return Response.json({ ok: true, jobId: 'job-1' })
+        scheduled.push(init.headers)
+        return Response.json({ ok: true, jobId: 'job-1', meetingId: 'cloud-1' })
       },
     },
   )
@@ -339,6 +355,9 @@ test('worker lists Google and schedules only inside the lead window', async () =
       joinAt: soon,
     }),
   ])
+  expect(scheduled[0].Authorization).toBe('Bearer pro-access-token')
+  expect(JSON.stringify(bodies[0])).not.toContain('pro-access-token')
+  expect(JSON.stringify(bodies[0])).not.toContain('service-key')
   expect(await store.dispatchedEventIds(CONNECTION)).toEqual(['soon'])
 })
 
