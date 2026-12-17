@@ -56,6 +56,22 @@ Add the same server to Cursor's MCP settings (`Settings → MCP → Add server`)
 }
 ```
 
+### Muse
+
+Muse uses the same servers as Claude and ChatGPT. In the Muse app, open **Settings → Connectors** and add:
+
+```text
+https://annotated.click/mcp-hosted/message
+```
+
+Muse Code:
+
+```bash
+muse mcp add annotated --url https://annotated.click/mcp-hosted/message --user
+```
+
+Local notes on this PC use the same stdio command as Claude (`crunchcalld mcp --stdio`). Full client steps are in [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
+
 ### Any MCP client
 
 Use the stdio transport with:
@@ -66,6 +82,8 @@ args:    C:\path\to\annotated\mcp\server.ts
 ```
 
 In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to manage.
+
+The hosted server is the same idea over HTTP. Claude, ChatGPT, Muse, Cursor, Gemini, and any other MCP client `POST` JSON-RPC to `https://annotated.click/mcp-hosted/message`. There is no per-client protocol.
 
 ## Tools
 
@@ -96,9 +114,11 @@ In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to mana
 
 In the packaged product, the server will be a Rust stdio companion (see `docs/PLAN.md`) backed by SQLite + FTS5. The demo server uses the same tool names and response shapes so clients can be wired up before the native side lands.
 
-## Hosted MCP (stub)
+## Hosted MCP
 
-The **local** server above is the product path: read-only access to notes on this PC. A separate **hosted** stub exists for future account-linked meetings and does not replace or change `bun run mcp`.
+The **local** server above is read-only access to notes on this PC. The **hosted** server is a separate HTTP JSON-RPC endpoint. Any MCP client can call it; the handler does not branch on user agent or app name. It does not replace `bun run mcp`.
+
+Client setup for Claude, ChatGPT, and Muse: [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
 
 | | Local (`mcp/server.ts`) | Hosted (`supabase/functions/mcp-hosted`) |
 | --- | --- | --- |

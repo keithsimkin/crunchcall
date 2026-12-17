@@ -3,7 +3,7 @@ import { readMcpPolicy, saveMcpPolicy } from '../features/desk/store'
 import { PlugIcon, SparkIcon } from './icons'
 import { publicAsset } from './publicAsset'
 
-type ClientId = 'claude' | 'gemini' | 'cursor' | 'chatgpt' | 'any'
+type ClientId = 'claude' | 'gemini' | 'cursor' | 'chatgpt' | 'muse' | 'any'
 
 type Client = {
   id: ClientId
@@ -65,6 +65,24 @@ const clients: Client[] = [
     setup: 'Settings → Connectors → Add MCP server',
     language: 'text',
     config: 'Name: annotated\nCommand: crunchcalld\nArguments: mcp --stdio',
+  },
+  {
+    id: 'muse',
+    name: 'Muse',
+    mark: publicAsset('logos/muse.svg'),
+    status: 'Ready',
+    detail: 'Same hosted URL as Claude, ChatGPT, and every other MCP client. Local stdio works too.',
+    setup: 'Muse → Settings → Connectors, or muse mcp add annotated --url https://annotated.click/mcp-hosted/message --user',
+    language: 'json',
+    config: `{
+  "schema_version": 1,
+  "mcpServers": {
+    "annotated": {
+      "type": "streamable-http",
+      "url": "https://annotated.click/mcp-hosted/message"
+    }
+  }
+}`,
   },
   {
     id: 'any',
@@ -218,8 +236,8 @@ export function McpScreen() {
             Connect
           </h1>
           <p className="lede">
-            Let Claude, Cursor, ChatGPT, and other MCP clients read the notes you already have. Local only, and
-            read-only.
+            Let Claude, Cursor, ChatGPT, Muse, and other MCP clients read the notes you already have. Local
+            stdio stays on this PC. Hosted MCP is one URL for every client.
           </p>
         </div>
         <span className="mcp-badge">
@@ -259,7 +277,7 @@ export function McpScreen() {
         <section className="mcp-panel" aria-labelledby="mcp-clients-title">
           <div className="panel-h">
             <h2 id="mcp-clients-title">Connect a client</h2>
-            <span className="muted">Same local server</span>
+            <span className="muted">Local or hosted</span>
           </div>
           <div className="client-tabs" role="tablist" aria-label="MCP clients">
             {clients.map((client) => (
@@ -304,7 +322,8 @@ export function McpScreen() {
           </div>
 
           <p className="mcp-note">
-            Clients run <code>crunchcalld mcp --stdio</code>. That command reads the same notes database as this app.
+            Local clients run <code>crunchcalld mcp --stdio</code>. Hosted clients POST JSON-RPC to{' '}
+            <code>https://annotated.click/mcp-hosted/message</code>.
           </p>
         </section>
 

@@ -749,7 +749,7 @@ html[data-desktop] .lp-drag {
   position: relative;
   width: min(560px, 100%);
   margin: 28px auto 0;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 4 / 3;
   min-height: 0;
   background: none;
   overflow: visible;
