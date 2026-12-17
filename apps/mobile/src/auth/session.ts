@@ -29,6 +29,7 @@ async function getItem(key: string): Promise<string | null> {
 }
 
 async function setItem(key: string, value: string): Promise<void> {
+  if (storageMutationGate) await storageMutationGate;
   if (Platform.OS === 'web') {
     memory.set(key, value);
     try {
@@ -42,6 +43,7 @@ async function setItem(key: string, value: string): Promise<void> {
 }
 
 async function deleteItem(key: string): Promise<void> {
+  if (storageMutationGate) await storageMutationGate;
   if (Platform.OS === 'web') {
     memory.delete(key);
     try {
@@ -89,31 +91,63 @@ export async function readSession(): Promise<AuthSession | null> {
 /** Bumped on sign-out and new sign-in so stale refresh completions cannot restore or clear a newer session. */
 let sessionGeneration = 0;
 let refreshInFlight: { generation: number; promise: Promise<AuthSession | null> } | null = null;
+/** Serializes session persists/clears so generations cannot interleave mid-write. */
+let storageChain: Promise<void> = Promise.resolve();
+/** Test-only: pause before each storage mutation. */
+let storageMutationGate: Promise<void> | null = null;
 
 function bumpSessionGeneration(): void {
   sessionGeneration += 1;
   refreshInFlight = null;
 }
 
-async function persistSession(session: AuthSession): Promise<void> {
-  await setItem(ACCESS_TOKEN_KEY, session.access_token);
-  await setItem(REFRESH_TOKEN_KEY, session.refresh_token);
-  await setItem(EXPIRES_AT_KEY, String(session.expires_at));
-  if (session.email) await setItem(EMAIL_KEY, session.email);
-  else await deleteItem(EMAIL_KEY);
+function enqueueStorage(op: () => Promise<void>): Promise<void> {
+  const run = storageChain.then(op, op);
+  storageChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function stillCurrent(expectedGeneration: number): Promise<boolean> {
+  return expectedGeneration === sessionGeneration;
+}
+
+async function persistSession(session: AuthSession, expectedGeneration: number): Promise<boolean> {
+  await enqueueStorage(async () => {
+    if (!(await stillCurrent(expectedGeneration))) return;
+    await setItem(ACCESS_TOKEN_KEY, session.access_token);
+    if (!(await stillCurrent(expectedGeneration))) return;
+    await setItem(REFRESH_TOKEN_KEY, session.refresh_token);
+    if (!(await stillCurrent(expectedGeneration))) return;
+    await setItem(EXPIRES_AT_KEY, String(session.expires_at));
+    if (!(await stillCurrent(expectedGeneration))) return;
+    if (session.email) await setItem(EMAIL_KEY, session.email);
+    else await deleteItem(EMAIL_KEY);
+  });
+  return expectedGeneration === sessionGeneration;
 }
 
 export async function writeSession(session: AuthSession): Promise<void> {
   bumpSessionGeneration();
-  await persistSession(session);
+  const generation = sessionGeneration;
+  await persistSession(session, generation);
 }
 
 export async function clearSession(): Promise<void> {
   bumpSessionGeneration();
-  await deleteItem(ACCESS_TOKEN_KEY);
-  await deleteItem(REFRESH_TOKEN_KEY);
-  await deleteItem(EXPIRES_AT_KEY);
-  await deleteItem(EMAIL_KEY);
+  const generation = sessionGeneration;
+  await enqueueStorage(async () => {
+    if (!(await stillCurrent(generation))) return;
+    await deleteItem(ACCESS_TOKEN_KEY);
+    if (!(await stillCurrent(generation))) return;
+    await deleteItem(REFRESH_TOKEN_KEY);
+    if (!(await stillCurrent(generation))) return;
+    await deleteItem(EXPIRES_AT_KEY);
+    if (!(await stillCurrent(generation))) return;
+    await deleteItem(EMAIL_KEY);
+  });
 }
 
 async function refreshSession(session: AuthSession, generation: number): Promise<AuthSession | null> {
@@ -164,8 +198,8 @@ async function refreshSession(session: AuthSession, generation: number): Promise
     email: (user && typeof user.email === 'string' ? user.email : session.email) || '',
   };
   if (generation !== sessionGeneration) return null;
-  await persistSession(next);
-  if (generation !== sessionGeneration) return null;
+  const wrote = await persistSession(next, generation);
+  if (!wrote) return null;
   return next;
 }
 
@@ -193,4 +227,30 @@ export async function forceRefresh(): Promise<AuthSession | null> {
   const session = await readSession();
   if (!session?.refresh_token) return null;
   return refreshStored(session);
+}
+
+/** Test-only: hold every storage mutation until the returned release runs. */
+export function __holdStorageMutationsForTests(): () => void {
+  let release!: () => void;
+  storageMutationGate = new Promise<void>((resolve) => {
+    release = () => {
+      storageMutationGate = null;
+      resolve();
+    };
+  });
+  return release;
+}
+
+/** Test-only: reset generation, in-flight refresh, and memory-backed keys. */
+export async function __resetAuthSessionForTests(): Promise<void> {
+  storageMutationGate = null;
+  sessionGeneration = 0;
+  refreshInFlight = null;
+  memory.clear();
+  await enqueueStorage(async () => {
+    await deleteItem(ACCESS_TOKEN_KEY);
+    await deleteItem(REFRESH_TOKEN_KEY);
+    await deleteItem(EXPIRES_AT_KEY);
+    await deleteItem(EMAIL_KEY);
+  });
 }
