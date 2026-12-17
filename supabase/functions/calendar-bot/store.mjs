@@ -32,7 +32,13 @@ export function createSupabaseCalendarBot({ url, serviceKey, fetchImpl }) {
       const response = await fetchFn(`${root}/auth/v1/user`, {
         headers: { apikey: serviceKey, Authorization: `Bearer ${token}` },
       })
-      if (!response.ok) return null
+      // Reserve null for rejected credentials; propagate auth service outages.
+      if (response.status === 401 || response.status === 403) return null
+      if (!response.ok) {
+        const error = new Error('supabase')
+        error.reason = 'unavailable'
+        throw error
+      }
       const user = await response.json().catch(() => null)
       if (!user || typeof user.id !== 'string') return null
       const email = typeof user.email === 'string' ? user.email : ''

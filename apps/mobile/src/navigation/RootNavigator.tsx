@@ -85,11 +85,13 @@ export function RootNavigator() {
   useEffect(() => {
     const subscription = Linking.addEventListener('url', ({ url }) => {
       if (!looksLikeAuthCallback(url)) return;
-      void completeSignIn(url, '').then((done) => {
+      void completeSignIn(url, '').then(async (done) => {
         if (done.ok) {
           navigationRef.reset({ index: 0, routes: [{ name: 'Main' }] });
           return;
         }
+        const session = await ensureSession();
+        if (session) return;
         navigationRef.reset({
           index: 0,
           routes: [{ name: 'SignIn', params: { notice: done.message } }],

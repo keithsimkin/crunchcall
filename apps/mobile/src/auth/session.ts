@@ -66,6 +66,12 @@ export async function deleteStored(key: string): Promise<void> {
   await deleteItem(key);
 }
 
+/** Access token has already passed expires_at. */
+function isExpired(session: AuthSession): boolean {
+  return session.expires_at > 0 && session.expires_at * 1000 <= Date.now();
+}
+
+/** Access token is inside the refresh skew window (or already expired). */
 function isExpiring(session: AuthSession): boolean {
   return session.expires_at > 0 && session.expires_at * 1000 < Date.now() + 60_000;
 }
@@ -80,27 +86,41 @@ export async function readSession(): Promise<AuthSession | null> {
   return { access_token, refresh_token, expires_at: Number.isFinite(expires_at) ? expires_at : 0, email };
 }
 
-export async function writeSession(session: AuthSession): Promise<void> {
+/** Bumped on sign-out and new sign-in so stale refresh completions cannot restore or clear a newer session. */
+let sessionGeneration = 0;
+let refreshInFlight: { generation: number; promise: Promise<AuthSession | null> } | null = null;
+
+function bumpSessionGeneration(): void {
+  sessionGeneration += 1;
+  refreshInFlight = null;
+}
+
+async function persistSession(session: AuthSession): Promise<void> {
   await setItem(ACCESS_TOKEN_KEY, session.access_token);
   await setItem(REFRESH_TOKEN_KEY, session.refresh_token);
   await setItem(EXPIRES_AT_KEY, String(session.expires_at));
   if (session.email) await setItem(EMAIL_KEY, session.email);
+  else await deleteItem(EMAIL_KEY);
+}
+
+export async function writeSession(session: AuthSession): Promise<void> {
+  bumpSessionGeneration();
+  await persistSession(session);
 }
 
 export async function clearSession(): Promise<void> {
+  bumpSessionGeneration();
   await deleteItem(ACCESS_TOKEN_KEY);
   await deleteItem(REFRESH_TOKEN_KEY);
   await deleteItem(EXPIRES_AT_KEY);
   await deleteItem(EMAIL_KEY);
 }
 
-let refreshInFlight: Promise<AuthSession | null> | null = null;
-
-async function refreshSession(session: AuthSession): Promise<AuthSession | null> {
+async function refreshSession(session: AuthSession, generation: number): Promise<AuthSession | null> {
   const { url, anonKey, ready } = supabaseConfig();
   if (!ready || !session.refresh_token) {
     if (isExpiring(session)) {
-      await clearSession();
+      if (generation === sessionGeneration) await clearSession();
       return null;
     }
     return session;
@@ -118,13 +138,21 @@ async function refreshSession(session: AuthSession): Promise<AuthSession | null>
       body: JSON.stringify({ refresh_token: session.refresh_token }),
     });
   } catch {
-    if (isExpiring(session)) return null;
-    return session;
+    if (generation !== sessionGeneration) return null;
+    // Keep a still-valid access token; only treat as failure once it has expired.
+    if (!isExpired(session)) return session;
+    return null;
   }
 
   const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (!response.ok || !payload || typeof payload.access_token !== 'string') {
-    await clearSession();
+    if (generation !== sessionGeneration) return null;
+    // Clear only when refresh credentials are confirmed invalid.
+    if (response.status === 400 || response.status === 401) {
+      await clearSession();
+      return null;
+    }
+    if (!isExpired(session)) return session;
     return null;
   }
   const expiresIn = Number(payload.expires_in || 3600);
@@ -135,17 +163,22 @@ async function refreshSession(session: AuthSession): Promise<AuthSession | null>
     expires_at: Math.floor(Date.now() / 1000) + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 3600),
     email: (user && typeof user.email === 'string' ? user.email : session.email) || '',
   };
-  await writeSession(next);
+  if (generation !== sessionGeneration) return null;
+  await persistSession(next);
+  if (generation !== sessionGeneration) return null;
   return next;
 }
 
 async function refreshStored(session: AuthSession): Promise<AuthSession | null> {
-  if (!refreshInFlight) {
-    refreshInFlight = refreshSession(session).finally(() => {
-      refreshInFlight = null;
-    });
+  const generation = sessionGeneration;
+  if (refreshInFlight && refreshInFlight.generation === generation) {
+    return refreshInFlight.promise;
   }
-  return refreshInFlight;
+  const promise = refreshSession(session, generation).finally(() => {
+    if (refreshInFlight?.promise === promise) refreshInFlight = null;
+  });
+  refreshInFlight = { generation, promise };
+  return promise;
 }
 
 export async function ensureSession(): Promise<AuthSession | null> {

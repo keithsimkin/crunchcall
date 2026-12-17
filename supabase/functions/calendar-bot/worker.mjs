@@ -169,7 +169,12 @@ export async function handleCalendarBot(request, env, overrides = {}) {
     if (typeof store.userFromToken !== 'function' || typeof store.listConnectionsForUser !== 'function') {
       return json({ ok: false, reason: 'unavailable' }, 503)
     }
-    const user = await store.userFromToken(token)
+    let user
+    try {
+      user = await store.userFromToken(token)
+    } catch {
+      return json({ ok: false, reason: 'unavailable' }, 503)
+    }
     if (!user) return json({ ok: false, reason: 'auth' }, 401)
     let owned
     try {

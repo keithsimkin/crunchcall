@@ -51,6 +51,7 @@ export function SignInScreen({ navigation, route }: Props) {
       setMessage(result.message);
       return;
     }
+    setCode('');
     setSent(true);
     setMessageIsError(false);
     setMessage('Check your inbox, then paste the sign-in link below. It expires soon and works once.');
@@ -70,6 +71,7 @@ export function SignInScreen({ navigation, route }: Props) {
       setMessage(result.message);
       return;
     }
+    setPasted('');
     setSent(true);
     setMessageIsError(false);
     setMessage('Check your inbox for a 6-digit code and enter it below.');
@@ -78,7 +80,8 @@ export function SignInScreen({ navigation, route }: Props) {
   async function onContinue() {
     const link = pasted.trim();
     const otp = code.trim();
-    const input = link.includes('://') || link.includes('token') ? link : otp || link;
+    // Prefer a fresh OTP when present so a stale pasted link cannot block code sign-in.
+    const input = /^\d{6,10}$/.test(otp) ? otp : link.includes('://') || link.includes('token') ? link : otp || link;
     if (!input) {
       Alert.alert('Check your email', 'Paste the sign-in link or enter the code.');
       return;

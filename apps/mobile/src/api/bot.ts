@@ -11,9 +11,9 @@ export type ScheduleBotResult = {
 };
 
 async function readJobs(): Promise<Record<string, string>> {
-  const raw = await readStored(BOT_JOBS_KEY);
-  if (!raw) return {};
   try {
+    const raw = await readStored(BOT_JOBS_KEY);
+    if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return {};
     const jobs: Record<string, string> = {};

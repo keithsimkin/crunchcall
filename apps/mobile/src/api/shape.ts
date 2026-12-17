@@ -241,7 +241,7 @@ export function upcomingNotice(input: {
 }
 
 /** Meet, Zoom, or Teams over https. Matches POST /api/bot/schedule. */
-export function supportedBotUrl(url: string | null | undefined): boolean {
+export function supportedBotUrl(url: string | null | undefined): url is string {
   if (!url) return false;
   let parsed: URL;
   try {
