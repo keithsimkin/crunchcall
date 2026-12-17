@@ -2,11 +2,13 @@ import { expect, test } from 'bun:test';
 
 import type { Meeting } from '../types/meeting';
 import {
+  botFailureMessage,
   mapCalendarEvent,
   mapMeetingDetail,
   mapMeetingRow,
   meetingToUpcoming,
   mergeUpcoming,
+  supportedBotUrl,
   upcomingNotice,
 } from './shape';
 
@@ -111,6 +113,15 @@ test('upcomingNotice explains an empty stub calendar', () => {
     }),
   ).toContain('not listed yet');
   expect(upcomingNotice({ ok: false, status: 401, connections: [], eventCount: 0 })).toContain('Sign in again');
+});
+
+test('supportedBotUrl matches the Pro schedule API', () => {
+  expect(supportedBotUrl('https://meet.google.com/abc-defg-hij')).toBe(true);
+  expect(supportedBotUrl('https://us02web.zoom.us/j/123')).toBe(true);
+  expect(supportedBotUrl('https://teams.live.com/meet/abc')).toBe(true);
+  expect(supportedBotUrl('https://company.webex.com/meet/room')).toBe(false);
+  expect(supportedBotUrl('http://zoom.us/j/1')).toBe(false);
+  expect(botFailureMessage('entitlement')).toContain('Pro');
 });
 
 test('meetingToUpcoming ignores a finished meeting', () => {

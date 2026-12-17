@@ -18,7 +18,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { readBotJobs, scheduleBot, writeBotJob } from '../api/bot';
 import { listCalendarUpcoming } from '../api/calendar';
 import { listMeetings } from '../api/meetings';
-import { botFailureMessage, formatWhen, isUuid, mergeUpcoming, upcomingNotice } from '../api/shape';
+import { botFailureMessage, formatWhen, isUuid, mergeUpcoming, supportedBotUrl, upcomingNotice } from '../api/shape';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { resetToSignIn } from '../navigation/reset';
 import type { UpcomingEvent } from '../types/meeting';
@@ -72,7 +72,7 @@ export function UpcomingScreen({ navigation }: Props) {
   );
 
   async function onToggle(event: UpcomingEvent, next: boolean) {
-    if (!event.joinUrl || busyId) return;
+    if (!supportedBotUrl(event.joinUrl) || busyId) return;
     if (!next) {
       const hadJob = Boolean(jobs[event.id]);
       setJobs((current) => {
@@ -142,9 +142,12 @@ export function UpcomingScreen({ navigation }: Props) {
                     {item.source === 'meeting' ? ' · Cloud meeting' : ''}
                   </Text>
                   {item.joinUrl ? null : <Text style={styles.rowMeta}>No meeting link on this event.</Text>}
+                  {item.joinUrl && !supportedBotUrl(item.joinUrl) ? (
+                    <Text style={styles.rowMeta}>Zoom, Meet, and Teams links can send a bot.</Text>
+                  ) : null}
                   {notes[item.id] ? <Text style={styles.note}>{notes[item.id]}</Text> : null}
                 </View>
-                {item.joinUrl ? (
+                {supportedBotUrl(item.joinUrl) ? (
                   <View style={styles.toggle}>
                     <Text style={styles.toggleLabel}>{scheduled ? 'Bot on' : 'Bot off'}</Text>
                     {busyId === item.id ? (

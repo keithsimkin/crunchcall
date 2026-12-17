@@ -74,7 +74,7 @@ Authenticated calls go through `src/api/client.ts`:
 ## Screens
 
 - **Sign in** — magic link and email code, then verify
-- **Upcoming** — calendar events for the signed-in account, with a bot switch per event that has a Meet/Zoom/Teams/Webex link
+- **Upcoming** — calendar events for the signed-in account, with a bot switch per event that has a Meet, Zoom, or Teams link. Scheduling needs an active Pro subscription.
 - **Library** — cloud meetings list
 - **Meeting detail** — summary, takeaways, action items, transcript
 - **Settings** — email, sign out, open `https://annotated.click/account`

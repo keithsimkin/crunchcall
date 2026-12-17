@@ -158,6 +158,16 @@ from = "/terms"
 to = "/index.html"
 status = 200
 
+[[redirects]]
+from = "/meetings"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/meetings/*"
+to = "/index.html"
+status = 200
+
 [[edge_functions]]
 function = "redeem-html"
 path = "/redeem"

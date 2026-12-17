@@ -240,12 +240,50 @@ export function upcomingNotice(input: {
   return null;
 }
 
+/** Meet, Zoom, or Teams over https. Matches POST /api/bot/schedule. */
+export function supportedBotUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (host === 'meet.google.com') return true;
+  if (
+    host === 'zoom.us' ||
+    host.endsWith('.zoom.us') ||
+    host === 'zoom.com' ||
+    host.endsWith('.zoom.com') ||
+    host === 'zoomgov.com' ||
+    host.endsWith('.zoomgov.com')
+  ) {
+    return true;
+  }
+  return (
+    host === 'teams.microsoft.com' ||
+    host.endsWith('.teams.microsoft.com') ||
+    host === 'teams.live.com' ||
+    host.endsWith('.teams.live.com')
+  );
+}
+
 export function botFailureMessage(reason: string | undefined): string {
   switch (reason) {
     case 'unconfigured':
       return 'Recall is not configured on the server yet.';
     case 'meeting_url':
-      return 'This event has no supported Zoom, Meet, Teams, or Webex link.';
+      return 'This event has no supported Zoom, Meet, or Teams link.';
+    case 'entitlement':
+      return 'Sending a bot needs an active Pro subscription.';
+    case 'workspace':
+      return 'This account cannot schedule a bot in that workspace.';
+    case 'meeting':
+      return 'That meeting is not in your cloud library.';
+    case 'unavailable':
+      return 'The bot service could not save this request. Try again.';
     case 'pool_exhausted':
       return 'The bot pool is full. Try again shortly.';
     case 'recall':
