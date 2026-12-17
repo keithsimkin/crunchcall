@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { cloudAskContext } from '../features/ask/cloud'
 import { completeAsk, type AskMessage, type AskPull } from '../features/ask/complete'
 import type { AskFocus } from '../features/ask/context'
 import {
@@ -601,6 +602,7 @@ export function FloatingAsk({
     setCaret(0)
     setBusy(true)
 
+    const cloud = await cloudAskContext()
     const result = await completeAsk({
       question: text,
       writerId,
@@ -610,6 +612,7 @@ export function FloatingAsk({
       folders,
       upcoming,
       tags,
+      cloud,
     })
 
     const reply: ChatTurn = {
