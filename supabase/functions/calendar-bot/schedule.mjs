@@ -13,10 +13,12 @@ export function createScheduleBot(env, overrides = {}) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           meetingUrl,
+          meetingId: event.id,
           eventId: event.id,
           title: event.title,
           start: event.start,
           end: event.end,
+          joinAt: new Date(event.start).toISOString(),
           ...meta,
         }),
       })

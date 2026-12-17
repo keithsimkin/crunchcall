@@ -44,6 +44,7 @@ import {
 } from './desktopSiteAuth'
 import { ACCOUNT_URL, BUY_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
+import { AutoJoinSettings } from './AutoJoinSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -79,7 +80,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click to upload finished meetings when sync is live.',
+    lede: 'Sign in, upload finished meetings, and connect Google when auto-join is missing.',
   },
 }
 
@@ -1144,6 +1145,7 @@ function CloudPage() {
             <span className="pop-value">Desktop app</span>
           </Row>
         </Section>
+        <AutoJoinSettings />
       </div>
     )
   }
@@ -1212,6 +1214,7 @@ function CloudPage() {
           </button>
         </Row>
       </Section>
+      <AutoJoinSettings />
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>

@@ -82,8 +82,8 @@ Webhook testing needs a valid Svix signature; run `bun test supabase/functions/b
 
 - **Waiting room**: Recall emits `bot.in_waiting_room` until the host admits the bot; recording may not start until admission.
 - **Host permission**: `bot.recording_permission_denied` is possible on some platforms.
-- **No auto-join**: nothing in the desktop app or calendar flow calls schedule yet.
-- **Spike scope**: no transcript pull, no recording download, no user-facing controls.
+- **Calendar auto-join**: `supabase/functions/calendar-bot` calls `POST /api/bot/schedule` about two minutes before a meeting. See [`CALENDAR_BOT.md`](./CALENDAR_BOT.md).
+- **Spike scope**: no transcript pull, no recording download.
 
 ## Deploy
 
