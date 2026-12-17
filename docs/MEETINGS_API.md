@@ -27,7 +27,7 @@ Base URL after deploy:
 
 `https://<project-ref>.supabase.co/functions/v1/meetings`
 
-Optional Netlify rewrite (not wired in `netlify.toml` yet):
+Netlify rewrite in `netlify.toml`:
 
 `/api/meetings` → `.../functions/v1/meetings/api/meetings`
 

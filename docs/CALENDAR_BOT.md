@@ -64,6 +64,10 @@ curl -sS -X POST "https://<project>.supabase.co/functions/v1/calendar-bot/api/ca
 
 `GET /api/calendar-bot/upcoming?connectionId=<uuid>` returns `{ "events": [], "source": "stub" }` while `refresh_token_stub` starts with `stub:`.
 
+`GET /api/calendar-bot/upcoming` with `Authorization: Bearer <supabase user jwt>` and no `connectionId` lists that user's enabled connections and the upcoming events on each (normalized, next 48 hours). No bearer and no `connectionId` returns `400 invalid`. A bad bearer returns `401 auth`.
+
+Netlify proxies `/api/calendar-bot` and `/api/calendar-bot/*` to this function.
+
 ## Event fixtures
 
 Tick accepts Google-shaped fields: `summary` or `title`, `hangoutLink`, `location`, `description`, `attendees`, `organizer`. Meeting URLs are parsed from those fields (Meet, Zoom, Teams, Webex).

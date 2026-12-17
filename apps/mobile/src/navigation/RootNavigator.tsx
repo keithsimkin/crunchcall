@@ -1,10 +1,12 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Linking, View } from 'react-native';
 
-import { readSession } from '../auth/session';
+import { completeSignIn } from '../api/auth';
+import { looksLikeAuthCallback } from '../auth/link';
+import { ensureSession } from '../auth/session';
 import { LibraryScreen } from '../screens/LibraryScreen';
 import { MeetingDetailScreen } from '../screens/MeetingDetailScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -28,6 +30,8 @@ const navTheme = {
   },
 };
 
+type Boot = { route: 'SignIn' | 'Main'; notice?: string };
+
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -46,15 +50,56 @@ function MainTabs() {
 }
 
 export function RootNavigator() {
-  const [initialRoute, setInitialRoute] = useState<keyof RootStackParamList | null>(null);
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
 
   useEffect(() => {
-    void readSession().then((session) => {
-      setInitialRoute(session?.access_token ? 'Main' : 'SignIn');
-    });
+    let alive = true;
+    void (async () => {
+      const initialUrl = await Linking.getInitialURL();
+      if (initialUrl && looksLikeAuthCallback(initialUrl)) {
+        const done = await completeSignIn(initialUrl, '');
+        if (!alive) return;
+        if (done.ok) {
+          setBoot({ route: 'Main' });
+          return;
+        }
+        const session = await ensureSession();
+        if (!alive) return;
+        if (session) {
+          setBoot({ route: 'Main' });
+          return;
+        }
+        setBoot({ route: 'SignIn', notice: done.message });
+        return;
+      }
+      const session = await ensureSession();
+      if (!alive) return;
+      setBoot({ route: session ? 'Main' : 'SignIn' });
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  if (!initialRoute) {
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (!looksLikeAuthCallback(url)) return;
+      void completeSignIn(url, '').then((done) => {
+        if (done.ok) {
+          navigationRef.reset({ index: 0, routes: [{ name: 'Main' }] });
+          return;
+        }
+        navigationRef.reset({
+          index: 0,
+          routes: [{ name: 'SignIn', params: { notice: done.message } }],
+        });
+      });
+    });
+    return () => subscription.remove();
+  }, [navigationRef]);
+
+  if (!boot) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}>
         <ActivityIndicator color={colors.accent} />
@@ -63,16 +108,21 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <Stack.Navigator
-        initialRouteName={initialRoute}
+        initialRouteName={boot.route}
         screenOptions={{
           headerStyle: { backgroundColor: colors.surface },
           headerTintColor: colors.text,
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        <Stack.Screen name="SignIn" component={SignInScreen} options={{ headerShown: false }} />
+        <Stack.Screen
+          name="SignIn"
+          component={SignInScreen}
+          options={{ headerShown: false }}
+          initialParams={boot.notice ? { notice: boot.notice } : undefined}
+        />
         <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
         <Stack.Screen name="MeetingDetail" component={MeetingDetailScreen} options={{ title: 'Meeting' }} />
       </Stack.Navigator>

@@ -1,6 +1,6 @@
-# annotated mobile (Phase 5 scaffold)
+# annotated mobile (Phase 5)
 
-Expo **managed workflow** TypeScript app for upcoming cloud-synced meetings. This package is a UI and API shell only — no native recording modules, no eject, no bot runtime.
+Expo **managed workflow** TypeScript app: sign in, upcoming meetings with a per-event bot toggle, cloud library, and meeting detail. In-person microphone capture is still a follow-up.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ Expo **managed workflow** TypeScript app for upcoming cloud-synced meetings. Thi
 
 ## Install and run
 
-From this directory:
+From `apps/mobile`:
 
 ```bash
 # bun
@@ -23,75 +23,79 @@ npm run start
 
 Then press `i` / `a` / `w` in the Expo CLI for iOS simulator, Android emulator, or web.
 
-Typecheck only (no Metro):
+From the repo root, the same scripts work if you `cd apps/mobile` first. This package is not a workspace of the Electron app.
+
+Typecheck and unit tests (no Metro):
 
 ```bash
 bun run typecheck
-# or: npm run typecheck
+bun test src
 ```
 
 ## Environment
 
-Magic-link email uses the same Supabase OTP flow as the web app. Create `.env` (gitignored) when you want to send links from the device:
+Create `apps/mobile/.env` (gitignored). The Supabase URL defaults to the annotated project. The anon key is the same public key as `VITE_SUPABASE_ANON_KEY` on the website. It is required to exchange a magic-link `token_hash` or a 6-digit code for a session.
 
 ```env
-EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_URL=https://nnanwekmhkxcwxrbhtld.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-Until deep links land, sign-in also supports pasting an `access_token` from the magic-link landing page (dev path on **Sign in**).
+Restart Metro after changing `.env`.
+
+## Sign in
+
+1. Enter the email you use on [annotated.click](https://annotated.click).
+2. **Email me a sign-in link** calls `POST /api/auth/magic-link` (the same branded mail as the website). The link opens `https://annotated.click/account?token_hash=…`.
+3. Paste that link into the app, or enter a 6-digit code from **Email me a code instead**.
+4. The app calls Supabase `POST /auth/v1/verify`, stores the session in SecureStore (localStorage on web), and opens Upcoming.
+
+A link that already contains `access_token` signs you in without the anon key. Billing only allows `http`/`https` redirects, so the emailed link does not open the app by itself. If a link is opened as `annotated://…` with the same query, the app consumes it.
 
 ## API client
 
-All authenticated calls go through `src/api/client.ts`:
+Authenticated calls go through `src/api/client.ts`:
 
 - **Origin:** `https://annotated.click`
-- **Auth:** `Authorization: Bearer <access_token>` from `expo-secure-store` (`src/auth/session.ts`)
+- **Auth:** `Authorization: Bearer <access_token>`
+- **Anon key:** `apikey` header when `EXPO_PUBLIC_SUPABASE_ANON_KEY` is set
 
-Planned cloud meetings endpoints (not deployed yet — lists return empty until the backend ships):
-
-| Method | Path | Purpose |
+| Method | Path | Screen |
 | --- | --- | --- |
-| `GET` | `/api/meetings` | Library list |
+| `POST` | `/api/auth/magic-link` | Sign in |
+| `GET` | `/api/account` | Settings |
+| `GET` | `/api/calendar-bot/upcoming` | Upcoming (signed-in connections) |
+| `GET` | `/api/meetings` | Library, plus live/soon cloud rows on Upcoming |
 | `GET` | `/api/meetings/:id` | Meeting detail |
-| `GET` | `/api/meetings/upcoming` | Calendar / upcoming row |
+| `POST` | `/api/bot/schedule` | Bot toggle on an upcoming event |
 
-Account (live today via Netlify proxy):
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/account` | Signed-in email / license metadata |
-
-See `netlify.toml` at the repo root for how `/api/*` proxies to Supabase edge functions.
+`netlify.toml` proxies `/api/meetings` and `/api/calendar-bot` to the Supabase edge functions. A bot that is already scheduled cannot be cancelled: the bot API only exposes schedule.
 
 ## Screens
 
-- **Sign in** — magic-link instructions + dev token paste
-- **Upcoming** — cloud calendar meetings (empty until API)
-- **Library** — synced meeting list
-- **Meeting detail** — summary stub + recording actions
-- **Settings** — account + recording prefs
+- **Sign in** — magic link and email code, then verify
+- **Upcoming** — calendar events for the signed-in account, with a bot switch per event that has a Meet/Zoom/Teams/Webex link
+- **Library** — cloud meetings list
+- **Meeting detail** — summary, takeaways, action items, transcript
+- **Settings** — email, sign out, open `https://annotated.click/account`
 
-## TODO stubs (by design)
+## Still a follow-up
 
-These buttons show **Coming soon** and must stay non-functional in this scaffold:
+**Record in person** stays marked **Follow-up** on the meeting and in Settings. On-device microphone capture and upload are not in this managed Expo build.
 
-- **Meeting bot** — join calls with an annotated bot (needs cloud bot API + likely custom native modules later)
-- **In-person record** — on-device capture (needs native audio; **out of scope** for managed Expo in this phase)
-
-Do not add recording packages (`expo-av` capture pipelines, bare workflow, or prebuild native modules) until product signs off on architecture.
+An empty Upcoming list is expected when Google event listing is still a server stub (`source: "stub"`) or when no calendar is connected. Connect Google Calendar from the web account, then pull to refresh.
 
 ## Project layout
 
 ```
 apps/mobile/
-  App.tsx              # Root
-  src/api/             # client.ts, auth.ts, meetings.ts
-  src/auth/session.ts  # SecureStore session
+  App.tsx
+  src/api/             # client, auth, meetings, calendar, bot
+  src/auth/            # session + magic-link parser
   src/screens/         # Sign in, Upcoming, Library, Meeting detail, Settings
-  src/navigation/      # React Navigation stack + tabs
+  src/navigation/      # stack + tabs
 ```
 
 ## Relationship to desktop
 
-The Windows Electron app stays local-first. Mobile reads the **cloud meetings API** when available; it does not replace on-PC SQLite or loopback capture.
+The Windows app stays local-first. Mobile reads the cloud meetings API and the calendar-bot API when you are signed in. It does not replace on-PC SQLite or loopback capture.
