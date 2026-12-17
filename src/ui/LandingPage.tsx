@@ -677,7 +677,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                     <span className="lp-sr">Point of comparison</span>
                   </th>
                   <BrandHead name="annotated" us />
-                  <BrandHead name="Circleback" />
+                  <BrandHead name="Circleback" src="/logos/circleback.png" />
                   <BrandHead name="Granola" src="/logos/granola.png" />
                   <BrandHead name="Otter" src="/logos/otter.svg" />
                   <BrandHead name="Fireflies" src="/logos/fireflies.svg" />
