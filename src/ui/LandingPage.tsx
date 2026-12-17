@@ -1,105 +1,10 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { WINDOWS_INSTALLER_URL } from './download'
 import { DownloadIcon, LogoMark } from './icons'
 import { BUY_URL } from './useLicense'
 import { legalCopy, SUPPORT_EMAIL, type LegalKind } from './legalCopy'
 import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
-
-const mcpDataLeaves = [
-  { id: 'meetings', label: 'Meetings', hint: 'list & search', x: 14, y: 18 },
-  { id: 'summaries', label: 'Summaries', hint: 'read notes', x: 8, y: 48 },
-  { id: 'actions', label: 'Next steps', hint: 'owners & dates', x: 14, y: 78 },
-] as const
-
-const mcpToolLeaves = [
-  { id: 'claude', name: 'Claude', src: '/logos/claude.svg', x: 86, y: 14 },
-  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg', x: 92, y: 38 },
-  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg', x: 92, y: 62 },
-  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg', x: 86, y: 86 },
-] as const
-
-const mcpBranches = [
-  { id: 'to-meetings', d: 'M450 240 C340 230 250 150 145 95' },
-  { id: 'to-summaries', d: 'M450 240 C320 240 200 240 95 240' },
-  { id: 'to-actions', d: 'M450 240 C340 250 250 330 145 385' },
-  { id: 'to-claude', d: 'M450 240 C560 200 680 130 770 80' },
-  { id: 'to-cursor', d: 'M450 240 C580 220 700 195 820 185' },
-  { id: 'to-chatgpt', d: 'M450 240 C580 260 700 285 820 295' },
-  { id: 'to-gemini', d: 'M450 240 C560 280 680 350 770 400' },
-] as const
-
-function ConnectTree() {
-  return (
-    <figure
-      className="lp-mcp-tree"
-      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
-    >
-      <svg className="lp-mcp-branches" viewBox="0 0 900 480" aria-hidden="true">
-        {mcpBranches.map((branch, index) => (
-          <path
-            key={branch.id}
-            className="lp-mcp-branch"
-            d={branch.d}
-            style={{ '--lp-branch-i': String(index) } as CSSProperties}
-          />
-        ))}
-      </svg>
-
-      <div className="lp-mcp-hub">
-        <span className="lp-mcp-hub-mark">
-          <LogoMark size={28} />
-        </span>
-        <span className="lp-mcp-hub-copy">
-          <strong>MCP</strong>
-          <small>Local or hosted</small>
-        </span>
-      </div>
-
-      {mcpDataLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-data"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-dot" aria-hidden="true" />
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.label}</strong>
-            <small>{leaf.hint}</small>
-          </span>
-        </div>
-      ))}
-
-      {mcpToolLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-tool"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index + mcpDataLeaves.length),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-tile">
-            <img src={leaf.src} alt="" />
-          </span>
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.name}</strong>
-            <small>MCP client</small>
-          </span>
-        </div>
-      ))}
-    </figure>
-  )
-}
 
 type Surface = 'list' | 'live' | 'settings'
 
@@ -151,57 +56,179 @@ const noteCopy: Record<
   },
 }
 
-type Brand = {
-  id: string
-  name: string
-  src: string
-  wide?: boolean
-}
-
-const callPlatforms: Brand[] = [
+const callPlatforms = [
   { id: 'zoom', name: 'Zoom', src: '/logos/zoom.svg', wide: true },
   { id: 'meet', name: 'Google Meet', src: '/logos/meet.svg' },
   { id: 'teams', name: 'Microsoft Teams', src: '/logos/teams.svg' },
   { id: 'slack', name: 'Slack', src: '/logos/slack.svg' },
   { id: 'webex', name: 'Webex', src: '/logos/webex.svg' },
+] as const
+
+const integrations = [
+  { name: 'Claude', src: '/logos/claude.svg' },
+  { name: 'ChatGPT', src: '/logos/chatgpt.svg' },
+  { name: 'Cursor', src: '/logos/cursor.svg' },
+  { name: 'Gemini', src: '/logos/gemini.svg' },
+  { name: 'Slack', src: '/logos/slack.svg' },
+  { name: 'Zoom', src: '/logos/zoom.svg' },
+  { name: 'Meet', src: '/logos/meet.svg' },
+  { name: 'Teams', src: '/logos/teams.svg' },
+] as const
+
+const featureRows: {
+  id: string
+  tone: 'sage' | 'sky'
+  flip?: boolean
+  title: string
+  body: string
+  cta: string
+  href: string
+  img: string
+  alt: string
+}[] = [
+  {
+    id: 'notes',
+    tone: 'sage',
+    title: 'Meticulous, organized notes',
+    body: 'Summary, owners, and due dates written for you after every call — searchable on this PC or synced on Pro.',
+    cta: 'See notes',
+    href: '#notes',
+    img: '/landing/shot-notes-focus.png?v=desk',
+    alt: 'Meeting notes with summary, takeaways, and next steps.',
+  },
+  {
+    id: 'coaching',
+    tone: 'sky',
+    flip: true,
+    title: 'Live coaching while the call is open',
+    body: 'Quiet mid-call cues for talk ratio, missing dates, and stacked questions — hidden from screen share.',
+    cta: 'See coaching',
+    href: '#coaching',
+    img: '/landing/shot-coaching-focus.png?v=desk',
+    alt: 'Live coaching cues beside the transcript.',
+  },
+  {
+    id: 'ask',
+    tone: 'sage',
+    title: 'Ask across every meeting',
+    body: 'Tag people, projects, or skills and get answers from local notes or your synced Pro library.',
+    cta: 'Try Ask',
+    href: '#ask',
+    img: '/landing/shot-ask.png?v=desk',
+    alt: 'Ask chat answering from meeting notes.',
+  },
+  {
+    id: 'automations',
+    tone: 'sky',
+    flip: true,
+    title: 'Automate the work after the call',
+    body: 'Push summaries and next steps into Slack, Notion, Linear, HubSpot, or a webhook — Pro workflow tools.',
+    cta: 'See tools',
+    href: '#toolkit',
+    img: '/landing/shot-hero.png?v=home',
+    alt: 'annotated meeting library on Home.',
+  },
 ]
 
-function Kicker({ children }: { children: ReactNode }) {
-  return (
-    <p className="lp-kicker">
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-        <path
-          d="M7 1.1c.35 1.9 1 3 2.6 3.6C8 5.3 7.35 6.4 7 8.3 6.65 6.4 6 5.3 4.4 4.7 6 4.1 6.65 3 7 1.1Z"
-          fill="currentColor"
-        />
-        <path
-          d="M11.1 7.2c.2 1.05.55 1.6 1.4 1.9-.85.3-1.2.85-1.4 1.9-.2-1.05-.55-1.6-1.4-1.9.85-.3 1.2-.85 1.4-1.9Z"
-          fill="currentColor"
-        />
-      </svg>
-      {children}
-    </p>
-  )
-}
+const toolkit: { id: string; title: string; body: string }[] = [
+  {
+    id: 'bot',
+    title: 'Meeting bot',
+    body: 'Optional Pro bot joins Zoom, Meet, Teams, or Webex when you are not capturing on the desktop.',
+  },
+  {
+    id: 'sync',
+    title: 'Cloud library',
+    body: 'Sign in to sync meetings, notes, and action items across desktop, web, and mobile.',
+  },
+  {
+    id: 'calendar',
+    title: 'Calendar auto-join',
+    body: 'Connect Google Calendar and let annotated schedule the bot for the meetings you choose.',
+  },
+  {
+    id: 'imports',
+    title: 'Imports',
+    body: 'Bring history from Fireflies, Fathom, Granola, and Read AI into one searchable library.',
+  },
+  {
+    id: 'mcp',
+    title: 'MCP',
+    body: 'Local or hosted MCP so Claude, Cursor, and ChatGPT can read meetings without shipping audio.',
+  },
+  {
+    id: 'skills',
+    title: 'Ask skills',
+    body: 'Tag people, projects, skills, or meetings in Ask so answers stay tight to the work that matters.',
+  },
+]
 
-function BrandHead({ name, src, us }: { name: string; src?: string; us?: boolean }) {
-  return (
-    <th scope="col" className={us ? 'is-us' : undefined}>
-      <span className="lp-compare-name">
-        <span className={src ? 'lp-compare-logo' : 'lp-compare-logo is-mark'}>
-          {src ? <img src={src} alt="" className={src.endsWith('.png') ? 'is-fill' : undefined} /> : <LogoMark size={40} />}
-        </span>
-        {name}
-      </span>
-    </th>
-  )
+const faqs: { q: string; a: string }[] = [
+  {
+    q: 'Can I use annotated without a bot?',
+    a: 'Yes. Local mode captures on this Windows PC with no guest in the call and no account. Pro adds an optional cloud bot when you want calendar auto-join or capture without the desktop app.',
+  },
+  {
+    q: 'Is annotated still local-first?',
+    a: 'Local stays free and on-device by default. Pro is optional for sync, bot, automations, and cloud Ask. Unlock is a one-time purchase for live coaching on this PC.',
+  },
+  {
+    q: 'How is this different from Circleback?',
+    a: 'Circleback is a cloud notetaker with bot, automations, and company search. annotated matches that lane on Pro, keeps a true Local path, and ships live coaching Unlock on Windows.',
+  },
+  {
+    q: 'What platforms do you support?',
+    a: 'Desktop capture works beside Zoom, Google Meet, Microsoft Teams, Slack huddles, and Webex. Pro bot join covers the same major platforms.',
+  },
+  {
+    q: 'Do you train models on customer data?',
+    a: 'No. Local audio stays on this PC unless you choose a cloud speech path. Bring-your-own keys only ever see text.',
+  },
+]
+
+const plans: {
+  id: string
+  name: string
+  price: string
+  cadence: string
+  blurb: string
+  cta: string
+  featured: boolean
+  recommend?: string
+  comingSoon?: boolean
+  buy?: boolean
+  checkoutPlan?: CheckoutPlanId
+  items: string[]
+}[] = PRICING_TIERS.map((tier) => ({
+  id: tier.id,
+  name: tier.name,
+  price: tier.price,
+  cadence: tier.cadence,
+  blurb: tier.blurb,
+  cta: tier.cta,
+  featured: tier.featured,
+  recommend: tier.recommend,
+  buy: tier.id === 'unlock' || tier.id === 'pro',
+  checkoutPlan: tier.checkoutPlan,
+  items: tier.items,
+}))
+
+function Kicker({ children }: { children: ReactNode }) {
+  return <p className="lp-kicker">{children}</p>
 }
 
 function Check() {
   return (
     <svg className="lp-check" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M4.8 8.2 7 10.3l4.2-4.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M4.8 8.2 7 10.3l4.2-4.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -237,73 +264,24 @@ function CompareMark({ yes, us }: { yes: boolean; us?: boolean }) {
   )
 }
 
-const plans: {
-  id: string
-  name: string
-  price: string
-  cadence: string
-  blurb: string
-  cta: string
-  featured: boolean
-  recommend?: string
-  comingSoon?: boolean
-  buy?: boolean
-  checkoutPlan?: CheckoutPlanId
-  items: string[]
-}[] = PRICING_TIERS.map((tier) => ({
-  id: tier.id,
-  name: tier.name,
-  price: tier.price,
-  cadence: tier.cadence,
-  blurb: tier.blurb,
-  cta: tier.cta,
-  featured: tier.featured,
-  recommend: tier.recommend,
-  buy: tier.id === 'unlock' || tier.id === 'pro',
-  checkoutPlan: tier.checkoutPlan,
-  items: tier.items,
-}))
+function BrandHead({ name, src, us }: { name: string; src?: string; us?: boolean }) {
+  return (
+    <th scope="col" className={us ? 'is-us' : undefined}>
+      <span className="lp-compare-name">
+        <span className={src ? 'lp-compare-logo' : 'lp-compare-logo is-mark'}>
+          {src ? (
+            <img src={src} alt="" className={src.endsWith('.png') ? 'is-fill' : undefined} />
+          ) : (
+            <LogoMark size={40} />
+          )}
+        </span>
+        {name}
+      </span>
+    </th>
+  )
+}
 
-const toolkit: { id: string; title: string; body: string }[] = [
-  {
-    id: 'bot',
-    title: 'Meeting bot',
-    body: 'Optional Pro bot joins Zoom, Meet, Teams, or Webex when you are not capturing on the desktop.',
-  },
-  {
-    id: 'sync',
-    title: 'Cloud library',
-    body: 'Sign in to sync meetings, notes, and action items across desktop, web, and mobile.',
-  },
-  {
-    id: 'automations',
-    title: 'Automations',
-    body: 'Push summaries and next steps into Slack, Notion, Linear, HubSpot, or a webhook.',
-  },
-  {
-    id: 'calendar',
-    title: 'Calendar auto-join',
-    body: 'Connect Google Calendar and let annotated schedule the bot for the meetings you choose.',
-  },
-  {
-    id: 'imports',
-    title: 'Imports',
-    body: 'Bring history from Fireflies, Fathom, Granola, and Read AI into one searchable library.',
-  },
-  {
-    id: 'skills',
-    title: 'Ask skills',
-    body: 'Tag people, projects, skills, or meetings in Ask so answers stay tight to the work that matters.',
-  },
-]
-
-function InfoDialog({
-  sheet,
-  onClose,
-}: {
-  sheet: InfoSheet
-  onClose: () => void
-}) {
+function InfoDialog({ sheet, onClose }: { sheet: InfoSheet; onClose: () => void }) {
   const titleId = useId()
   const legal = sheet.kind === 'legal' ? legalCopy[sheet.doc] : null
   const note = sheet.kind === 'note' ? noteCopy[sheet.id] : null
@@ -364,13 +342,13 @@ function InfoDialog({
 
 export function LandingPage({ onOpenApp }: LandingPageProps) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [arrived, setArrived] = useState<string | null>(null)
   const [info, setInfo] = useState<InfoSheet | null>(null)
+  const [openFaq, setOpenFaq] = useState<number | null>(0)
 
   useEffect(() => {
     const body = document.body
     const prevBg = body.style.backgroundColor
-    body.style.backgroundColor = '#f5f5f3'
+    body.style.backgroundColor = '#f3f5f7'
     return () => {
       body.style.backgroundColor = prevBg
     }
@@ -381,17 +359,11 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
     if (!id || id === 'top') return
     const target = document.getElementById(id)
     if (!target) return
-    const nav = document.querySelector<HTMLElement>('.lp-navwrap')
-    const clearance = (nav?.getBoundingClientRect().height ?? 80) + 20
+    const nav = document.querySelector<HTMLElement>('.lp-nav')
+    const clearance = (nav?.getBoundingClientRect().height ?? 72) + 16
     const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - clearance)
     window.scrollTo({ top, behavior: 'auto' })
   }, [])
-
-  useEffect(() => {
-    if (!arrived) return
-    const timer = window.setTimeout(() => setArrived(null), 1800)
-    return () => window.clearTimeout(timer)
-  }, [arrived])
 
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -409,16 +381,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           }
         })
       },
-      { threshold: 0.1, rootMargin: '0px 0px -30px 0px' },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
     )
     nodes.forEach((node) => observer.observe(node))
-    const fallback = window.setTimeout(() => {
-      nodes.forEach((node) => node.classList.add('is-visible'))
-    }, 2500)
-    return () => {
-      window.clearTimeout(fallback)
-      observer.disconnect()
-    }
+    return () => observer.disconnect()
   }, [])
 
   function go(id: string) {
@@ -427,145 +393,129 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
     if (!target) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const behavior: ScrollBehavior = reduce ? 'auto' : 'smooth'
-    const nav = document.querySelector<HTMLElement>('.lp-navwrap')
-    const clearance = (nav?.getBoundingClientRect().height ?? 80) + 20
+    const nav = document.querySelector<HTMLElement>('.lp-nav')
+    const clearance = (nav?.getBoundingClientRect().height ?? 72) + 16
     const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - clearance)
-    const pageScrolls = document.documentElement.scrollHeight > window.innerHeight + 2
-    if (pageScrolls) window.scrollTo({ top, behavior })
-    else target.scrollIntoView({ behavior, block: 'start' })
-    if (id === 'coaching' || id === 'notes' || id === 'ask' || id === 'product') {
-      setArrived(null)
-      window.requestAnimationFrame(() => setArrived(id))
-    }
+    window.scrollTo({ top, behavior })
   }
 
   return (
     <div className="landing">
-      <div className="lp-drag" aria-hidden="true" />
-      <div className="lp-navwrap">
-        <header className={menuOpen ? 'lp-nav open' : 'lp-nav'}>
+      <header className={menuOpen ? 'lp-nav open' : 'lp-nav'}>
+        <a
+          className="lp-brand"
+          href="#top"
+          onClick={(event) => {
+            event.preventDefault()
+            go('top')
+          }}
+        >
+          <LogoMark />
+          <span>
+            annotated<span className="lp-brand-dot">.</span>
+          </span>
+        </a>
+        <button
+          type="button"
+          className="lp-menu"
+          aria-expanded={menuOpen}
+          aria-controls="lp-sections"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          Menu
+        </button>
+        <nav id="lp-sections" aria-label="Page">
           <a
-            className="lp-brand"
-            href="#top"
+            href="#product"
             onClick={(event) => {
               event.preventDefault()
-              go('top')
+              go('product')
             }}
           >
-            <LogoMark />
-            annotated
+            Features
           </a>
-          <button
-            type="button"
-            className="lp-menu"
-            aria-expanded={menuOpen}
-            aria-controls="lp-sections"
-            onClick={() => setMenuOpen((open) => !open)}
+          <a
+            href="#toolkit"
+            onClick={(event) => {
+              event.preventDefault()
+              go('toolkit')
+            }}
           >
-            Menu
-          </button>
-          <nav id="lp-sections" aria-label="Page">
-            <a
-              href="#product"
-              onClick={(event) => {
-                event.preventDefault()
-                go('product')
-              }}
-            >
-              Features
-            </a>
-            <a
-              href="#toolkit"
-              onClick={(event) => {
-                event.preventDefault()
-                go('toolkit')
-              }}
-            >
-              Tools
-            </a>
-            <a
-              href="#compare"
-              onClick={(event) => {
-                event.preventDefault()
-                go('compare')
-              }}
-            >
-              Compare
-            </a>
-            <a
-              href="#pricing"
-              onClick={(event) => {
-                event.preventDefault()
-                go('pricing')
-              }}
-            >
-              Pricing
-            </a>
-          </nav>
-          <div className="lp-nav-actions">
-            <a className="lp-nav-cta lp-nav-cta-ghost" href={WINDOWS_INSTALLER_URL}>
-              <DownloadIcon className="lp-nav-ico" />
-              Download
-            </a>
-            <a className="lp-nav-cta" href="/account">
-              Sign in
-            </a>
-          </div>
-        </header>
-      </div>
+            Tools
+          </a>
+          <a
+            href="#pricing"
+            onClick={(event) => {
+              event.preventDefault()
+              go('pricing')
+            }}
+          >
+            Pricing
+          </a>
+        </nav>
+        <div className="lp-nav-actions">
+          <a className="lp-nav-link" href="/account">
+            Log in
+          </a>
+          <a className="lp-nav-cta" href={WINDOWS_INSTALLER_URL}>
+            <DownloadIcon className="lp-nav-ico" />
+            Get annotated
+          </a>
+        </div>
+      </header>
 
       <main>
         <section className="lp-hero" id="top">
-          <div className="lp-narrow">
-            <h1>
-              Annotate every call.
-              <br />
-              Keep the notes.
-              <br />
-              Capture your way.
-            </h1>
-            <p>
-              Meeting notes with live coaching, Ask, automations, and an optional cloud bot — or stay fully local on
-              this PC with no account. Transcribe while you talk, land owners and next steps when you hang up, and
-              search everything later.
-            </p>
-            <div className="lp-hero-actions">
-              <button type="button" className="lp-btn lp-btn-dark" onClick={() => onOpenApp('list')}>
-                Open the app
-              </button>
+          <a className="lp-badge" href="#product" onClick={(event) => { event.preventDefault(); go('product') }}>
+            <span className="lp-badge-new">New</span>
+            <span>Local free · Pro cloud · live coaching</span>
+          </a>
+          <p className="lp-hero-brand">annotated</p>
+          <h1>
+            Unforgettable
+            <br />
+            {' '}meeting notes
+          </h1>
+          <p className="lp-hero-sub">
+            AI-powered notes, live coaching, automations, and search — local on this PC, or Pro with an optional bot.
+          </p>
+          <ul className="lp-proof">
+            <li>
               <a
-                className="lp-btn lp-btn-ghost"
-                href="#product"
+                href="#compare"
                 onClick={(event) => {
                   event.preventDefault()
-                  go('product')
+                  go('compare')
                 }}
               >
-                See the product
+                Built to stand next to Circleback
               </a>
-            </div>
-          </div>
-
-          <div className="lp-scene">
-            <img src="/landing/moss-hero.jpg" alt="" />
-            <div className="lp-device-wrap">
-              <figure className="lp-viewport">
-                <img
-                  src="/landing/shot-hero.png?v=home"
-                  alt="annotated on Home, the meeting history on this PC, in a Windows window."
-                />
-                <figcaption className="lp-sr">
-                  annotated on Home. Meeting history stays on this PC. The window has the Windows minimize, maximize,
-                  and close buttons.
-                </figcaption>
-              </figure>
-            </div>
+            </li>
+            <li>Windows-first desktop</li>
+            <li>Bot optional</li>
+          </ul>
+          <div className="lp-hero-actions">
+            <button type="button" className="lp-btn lp-btn-primary" onClick={() => onOpenApp('list')}>
+              Open the app
+            </button>
+            <a className="lp-btn lp-btn-secondary" href={WINDOWS_INSTALLER_URL}>
+              Download for Windows
+            </a>
           </div>
         </section>
 
-        <section className="lp-platforms lp-reveal" aria-label="Call platforms">
-          <p>Beside the calls you already take — desktop capture, or a Pro bot when you want one.</p>
-          <ul className="lp-logo-row">
+        <section className="lp-product-frame lp-reveal" aria-label="Product preview">
+          <div className="lp-product-shell">
+            <img
+              src="/landing/shot-hero.png?v=home"
+              alt="annotated Home with meeting history on Windows."
+            />
+          </div>
+        </section>
+
+        <section className="lp-logos lp-reveal" aria-label="Call platforms">
+          <p>Works beside the calls you already take</p>
+          <ul>
             {callPlatforms.map((brand) => (
               <li key={brand.id}>
                 <img
@@ -581,115 +531,52 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </ul>
         </section>
 
-        <section className="lp-about lp-reveal" aria-labelledby="about-title">
-          <Kicker>About</Kicker>
-          <h2 id="about-title" className="lp-sr">
-            About annotated
-          </h2>
-          <p>
-            annotated is no longer only a local notepad. Local still runs on this PC with no account and no guest in
-            the call. Pro adds a cloud library, an optional meeting bot, calendar auto-join, imports, automations, and
-            Ask across synced history — while Unlock keeps one-time live coaching on Windows.
+        <section className="lp-section lp-reveal" id="product" aria-labelledby="product-title">
+          <Kicker>Product</Kicker>
+          <h2 id="product-title">Get the most out of every meeting</h2>
+          <p className="lp-lede">
+            annotated captures and organizes context from your conversations — with coaching in the call, and cloud
+            tools when the work leaves this PC.
           </p>
-          <div className="lp-stats">
-            <article>
-              <strong>2</strong>
-              <span>Capture paths: desktop or bot</span>
-            </article>
-            <article>
-              <strong>Local</strong>
-              <span>Still free, still on this PC</span>
-            </article>
-            <article>
-              <strong>Pro</strong>
-              <span>Sync, bot, and workflow tools</span>
-            </article>
-          </div>
-        </section>
 
-        <section id="product" className="lp-reveal" aria-labelledby="product-title">
-          <div className="lp-block">
-            <Kicker>Capabilities</Kicker>
-            <h2 id="product-title">Coaching in the call. Notes after. Cloud when you need it.</h2>
-            <p className="lp-sub">
-              Live cues while the call is still open. Notes and owners when it is over. Ask, sync, and workflow tools
-              when the work leaves this PC.
-            </p>
-          </div>
-          <div className="lp-feature-scene">
-            <div className="lp-feature-grid lp-reveal lp-reveal-stagger">
+          <div className="lp-feature-rows">
+            {featureRows.map((row) => (
               <article
-                className={arrived === 'coaching' || arrived === 'product' ? 'lp-feature-card is-arrived' : 'lp-feature-card'}
-                id="coaching"
+                key={row.id}
+                id={row.id}
+                className={['lp-feature-row', row.flip ? 'is-flip' : '', `tone-${row.tone}`].filter(Boolean).join(' ')}
               >
-                <h3>Live coaching</h3>
-                <p>
-                  Quiet mid-call cues for a missing date, stacked questions, and talk ratio — while you can still do
-                  something about it. Hidden from screen share.
-                </p>
-                <div className="lp-shot lp-shot-zoom">
-                  <img
-                    src="/landing/shot-coaching-focus.png?v=desk"
-                    alt="Live call cues panel beside the transcript: mid-call coaching that stays off screen share."
-                  />
+                <div className="lp-feature-panel">
+                  <img src={row.img} alt={row.alt} />
+                </div>
+                <div className="lp-feature-copy">
+                  <h3>{row.title}</h3>
+                  <p>{row.body}</p>
+                  <a
+                    className="lp-text-link"
+                    href={row.href}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      go(row.href.replace('#', ''))
+                    }}
+                  >
+                    {row.cta}
+                  </a>
                 </div>
               </article>
-
-              <article className={arrived === 'notes' || arrived === 'product' ? 'lp-feature-card is-arrived' : 'lp-feature-card'} id="notes">
-                <h3>Notes that land</h3>
-                <p>
-                  Summary, owners, and due dates, searchable on this PC. Export Markdown when you want to share the
-                  notes, not the whole transcript.
-                </p>
-                <div className="lp-shot lp-shot-zoom">
-                  <img
-                    src="/landing/shot-notes-focus.png?v=desk"
-                    alt="Notes for Pricing review with Northwind: summary, takeaways, and next steps with owners and due dates."
-                  />
-                </div>
-              </article>
-            </div>
-
-            <article
-              className={
-                arrived === 'ask' || arrived === 'product'
-                  ? 'lp-feature-card lp-feature-ask is-arrived lp-reveal'
-                  : 'lp-feature-card lp-feature-ask lp-reveal'
-              }
-              id="ask"
-            >
-              <div className="lp-ask-copy">
-                <h3>Ask your notes</h3>
-                <p>
-                  The chat bar answers from meetings, notes, actions, and calendar — locally on this PC, or across
-                  your synced Pro library. Tag a person, project, skill, or meeting when you want a tighter answer.
-                </p>
-                <ul className="lp-ask-points">
-                  <li>Who owns the open next steps?</li>
-                  <li>What did we decide on pricing?</li>
-                  <li>What skills came up with this customer?</li>
-                </ul>
-              </div>
-              <div className="lp-shot lp-shot-ask">
-                <img
-                  src="/landing/shot-ask.png?v=desk"
-                  alt="Ask open in annotated: tag people, projects, skills, or meetings, then ask from notes on this PC."
-                />
-              </div>
-            </article>
+            ))}
           </div>
         </section>
 
-        <section className="lp-block lp-reveal" id="toolkit" aria-labelledby="toolkit-title">
+        <section className="lp-section lp-reveal" id="toolkit" aria-labelledby="toolkit-title">
           <Kicker>Tools & skills</Kicker>
-          <h2 id="toolkit-title">The rest of the meeting stack, not just the notepad.</h2>
-          <p className="lp-sub">
-            Local keeps privacy simple. Pro layers on the Circleback-class tools teams expect — bot, sync,
-            automations, imports, and Ask skills — without giving up live coaching on Windows.
+          <h2 id="toolkit-title">The rest of the meeting stack</h2>
+          <p className="lp-lede">
+            Local keeps privacy simple. Pro layers on bot, sync, automations, imports, and Ask skills.
           </p>
           <div className="lp-toolkit">
             {toolkit.map((item) => (
-              <article key={item.id} className="lp-toolkit-card">
+              <article key={item.id}>
                 <h3>{item.title}</h3>
                 <p>{item.body}</p>
               </article>
@@ -697,22 +584,56 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </div>
         </section>
 
-        <section className="lp-block lp-reveal" id="connect" aria-labelledby="connect-title">
-          <Kicker>Connect</Kicker>
-          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read your notes.</h2>
-          <p className="lp-sub">
-            Local MCP serves notes on this PC. Hosted MCP does the same for your synced Pro library — search
-            meetings, open summaries, and pull next steps from the tools you already use, without shipping audio.
+        <section className="lp-security lp-reveal" aria-labelledby="security-title">
+          <Kicker>Security</Kicker>
+          <h2 id="security-title">Private when you want it. Connected when you need it.</h2>
+          <p className="lp-lede">
+            Local mode never requires an account. Pro cloud features are opt-in. Bring-your-own keys only see text.
           </p>
-          <ConnectTree />
+          <blockquote>
+            <p>
+              annotated should feel like safety gear for meetings — notes you trust, coaching when it still matters,
+              and a cloud path that does not erase the local default.
+            </p>
+          </blockquote>
+          <div className="lp-security-actions">
+            <button type="button" onClick={() => setInfo({ kind: 'note', id: 'data' })}>
+              Local when you want it
+            </button>
+            <button type="button" onClick={() => setInfo({ kind: 'note', id: 'nobot' })}>
+              Bot optional
+            </button>
+          </div>
         </section>
 
-        <section className="lp-block lp-reveal" id="compare" aria-labelledby="compare-title">
+        <section className="lp-section lp-reveal" id="connect" aria-labelledby="connect-title">
+          <Kicker>Connect</Kicker>
+          <h2 id="connect-title">Connected to the rest of your work</h2>
+          <p className="lp-lede">
+            Local MCP on this PC. Hosted MCP for Pro. Automations into the tools your team already uses.
+          </p>
+          <ul className="lp-integrations">
+            {integrations.map((item) => (
+              <li key={item.name}>
+                <img src={item.src} alt="" />
+                <span>{item.name}</span>
+              </li>
+            ))}
+            <li className="is-text">Notion</li>
+            <li className="is-text">Linear</li>
+            <li className="is-text">HubSpot</li>
+            <li className="is-text">Zapier</li>
+            <li className="is-text">MCP</li>
+            <li className="is-text">Webhooks</li>
+          </ul>
+        </section>
+
+        <section className="lp-section lp-reveal" id="compare" aria-labelledby="compare-title">
           <Kicker>Compare</Kicker>
-          <h2 id="compare-title">Next to Circleback and the other notepads.</h2>
-          <p className="lp-sub">
-            Circleback is the cloud notetaker with bot, automations, and company search. annotated matches that lane
-            on Pro, keeps a true Local path, and still ships live coaching Unlock on Windows.
+          <h2 id="compare-title">Next to Circleback and the other notepads</h2>
+          <p className="lp-lede">
+            Circleback is the cloud notetaker with bot, automations, and company search. annotated matches that lane on
+            Pro, keeps a true Local path, and still ships live coaching Unlock on Windows.
           </p>
           <div className="lp-compare-scroll">
             <table className="lp-compare">
@@ -762,7 +683,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   <td>Cloud chat</td>
                 </tr>
                 <tr>
-                  <th scope="row">Automations (Slack, CRM…)</th>
+                  <th scope="row">Automations</th>
                   <td className="is-us">Pro</td>
                   <CompareMark yes />
                   <CompareMark yes={false} />
@@ -770,16 +691,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                   <td>Yes</td>
                 </tr>
                 <tr>
-                  <th scope="row">One-time Unlock option</th>
-                  <CompareMark us yes />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                </tr>
-                <tr>
                   <th scope="row">How you pay</th>
-                  <td className="is-us">Free · $35 once · Pro sub</td>
+                  <td className="is-us">Free · $35 once · Pro</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
@@ -788,44 +701,24 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               </tbody>
             </table>
           </div>
-          <p className="lp-compare-note">
-            Circleback also offers desktop/mobile capture without a bot. Competitor plans and prices change. Fathom
-            and similar tools usually join with a bot as well.
-          </p>
         </section>
 
-        <section className="lp-block lp-pricing lp-reveal" id="pricing" aria-labelledby="pricing-title">
+        <section className="lp-section lp-pricing lp-reveal" id="pricing" aria-labelledby="pricing-title">
           <Kicker>Pricing</Kicker>
           <h2 id="pricing-title">Local free. Unlock once. Pro when you need the account.</h2>
-          <p className="lp-sub">
-            Local notes need no account. Unlock is a one-time purchase for coaching and export on this PC (1–3 machine
-            SKUs), with a seven-day trial in the app. Pro is the subscription for sync, meeting bot, automations, and
-            cloud Ask.
+          <p className="lp-lede">
+            Local notes need no account. Unlock is one-time coaching on this PC. Pro is sync, bot, and automations.
           </p>
           <div className="lp-plans">
             {plans.map((plan) => (
-              <article
-                key={plan.id}
-                className={[
-                  'lp-plan',
-                  plan.featured ? 'featured' : '',
-                  plan.comingSoon ? 'coming-soon' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <div className="lp-plan-head">
-                  <div className="lp-recommend-slot">
-                    {plan.recommend ? <p className="lp-recommend">{plan.recommend}</p> : null}
-                  </div>
-                  <h3>{plan.name}</h3>
-                  <p className="lp-price">
-                    {plan.price}
-                    <small>{plan.cadence}</small>
-                  </p>
-                  <p className="lp-plan-blurb">{plan.blurb}</p>
-                </div>
-                <p className="lp-youget">You get</p>
+              <article key={plan.id} className={plan.featured ? 'lp-plan featured' : 'lp-plan'}>
+                {plan.recommend ? <p className="lp-recommend">{plan.recommend}</p> : null}
+                <h3>{plan.name}</h3>
+                <p className="lp-price">
+                  {plan.price}
+                  <small>{plan.cadence}</small>
+                </p>
+                <p className="lp-plan-blurb">{plan.blurb}</p>
                 <ul>
                   {plan.items.map((item) => (
                     <li key={item}>
@@ -836,11 +729,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 </ul>
                 <button
                   type="button"
-                  className="lp-btn lp-plan-cta"
-                  disabled={plan.comingSoon}
-                  aria-disabled={plan.comingSoon || undefined}
+                  className="lp-btn lp-btn-primary"
                   onClick={() => {
-                    if (plan.comingSoon) return
                     if (plan.buy) {
                       const target = plan.checkoutPlan ? buyUrl(plan.checkoutPlan) : BUY_URL
                       window.open(target, '_blank', 'noopener,noreferrer')
@@ -855,137 +745,98 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
             ))}
           </div>
         </section>
+
+        <section className="lp-section lp-reveal" id="faq" aria-labelledby="faq-title">
+          <Kicker>FAQ</Kicker>
+          <h2 id="faq-title">Common questions</h2>
+          <div className="lp-faq">
+            {faqs.map((item, index) => {
+              const open = openFaq === index
+              return (
+                <div key={item.q} className={open ? 'lp-faq-item is-open' : 'lp-faq-item'}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenFaq(open ? null : index)}
+                  >
+                    <span>{item.q}</span>
+                    <span className="lp-faq-icon" aria-hidden="true">
+                      {open ? '−' : '+'}
+                    </span>
+                  </button>
+                  {open ? <p>{item.a}</p> : null}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className="lp-closing lp-reveal" aria-labelledby="closing-title">
+          <h2 id="closing-title">Be in the conversation, not in your notes.</h2>
+          <p>Open annotated on Windows, or download the installer and start a seven-day Unlock trial.</p>
+          <div className="lp-hero-actions">
+            <button type="button" className="lp-btn lp-btn-primary" onClick={() => onOpenApp('list')}>
+              Open the app
+            </button>
+            <a className="lp-btn lp-btn-secondary" href={WINDOWS_INSTALLER_URL}>
+              Download for Windows
+            </a>
+          </div>
+        </section>
       </main>
 
-      <footer className="lp-footer lp-reveal">
-        <div className="lp-footer-inner">
-          <div className="lp-footer-top">
-            <div>
-              <p className="lp-footer-brand">
-                <LogoMark />
-                annotated
-              </p>
-              <p>
-                AI meeting notes for Windows and the cloud. Stay local with no account, or go Pro for bot, sync,
-                automations, and Ask across your library.
-              </p>
-            </div>
-            <div className="lp-footer-aside">
-              <p className="lp-footer-kicker">Your choice</p>
-              <p>Local on this PC, Unlock for live coaching, Pro when the notes need to leave the machine.</p>
-            </div>
+      <footer className="lp-footer">
+        <div className="lp-footer-grid">
+          <div>
+            <p className="lp-footer-brand">
+              <LogoMark />
+              annotated
+            </p>
+            <p>AI meeting notes for Windows and the cloud. Local free. Pro optional.</p>
           </div>
-          <div className="lp-footer-links">
-            <div className="lp-footcol">
-              <h3>Product</h3>
-              <a
-                href="#product"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('product')
-                }}
-              >
-                Coaching & notes
-              </a>
-              <a
-                href="#ask"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('ask')
-                }}
-              >
-                Ask
-              </a>
-              <a
-                href="#toolkit"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('toolkit')
-                }}
-              >
-                Tools & skills
-              </a>
-              <a
-                href="#compare"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('compare')
-                }}
-              >
-                Compare
-              </a>
-              <a
-                href="#pricing"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('pricing')
-                }}
-              >
-                Pricing
-              </a>
-              <a
-                href="#connect"
-                onClick={(event) => {
-                  event.preventDefault()
-                  go('connect')
-                }}
-              >
-                Connect
-              </a>
-              <button type="button" onClick={() => onOpenApp('list')}>
-                Open the app
-              </button>
-            </div>
-            <div className="lp-footcol">
-              <h3>Privacy</h3>
-              <button type="button" onClick={() => setInfo({ kind: 'legal', doc: 'privacy' })}>
-                Privacy policy
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'legal', doc: 'terms' })}>
-                Terms of service
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'data' })}>
-                Local when you want it
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'nobot' })}>
-                Bot optional
-              </button>
-            </div>
-            <div className="lp-footcol">
-              <h3>Support</h3>
-              <a href="/account">Your licenses</a>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'support' })}>
-                Get support
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'help' })}>
-                Help center
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'bug' })}>
-                Report a bug
-              </button>
-              <button type="button" onClick={() => setInfo({ kind: 'note', id: 'feature' })}>
-                Request a feature
-              </button>
-            </div>
+          <div>
+            <h3>Product</h3>
+            <button type="button" onClick={() => go('product')}>
+              Features
+            </button>
+            <button type="button" onClick={() => go('toolkit')}>
+              Tools
+            </button>
+            <button type="button" onClick={() => go('pricing')}>
+              Pricing
+            </button>
+            <button type="button" onClick={() => onOpenApp('list')}>
+              Open the app
+            </button>
           </div>
-          <div className="lp-footer-base">
-            <p>© 2026 annotated · annotated.click</p>
-            <p>Windows-first · Local free · Pro optional</p>
+          <div>
+            <h3>Privacy</h3>
+            <button type="button" onClick={() => setInfo({ kind: 'legal', doc: 'privacy' })}>
+              Privacy policy
+            </button>
+            <button type="button" onClick={() => setInfo({ kind: 'legal', doc: 'terms' })}>
+              Terms of service
+            </button>
+            <button type="button" onClick={() => setInfo({ kind: 'note', id: 'data' })}>
+              Local when you want it
+            </button>
           </div>
-          <a className="lp-footer-badge" href="https://tinylaunch.com" target="_blank" rel="noopener">
-            <img
-              src="https://tinylaunch.com/tinylaunch_badge_launching_soon.svg"
-              alt="TinyLaunch Badge"
-              style={{ width: '202px', height: 'auto' }}
-            />
-          </a>
+          <div>
+            <h3>Support</h3>
+            <a href="/account">Your licenses</a>
+            <button type="button" onClick={() => setInfo({ kind: 'note', id: 'support' })}>
+              Get support
+            </button>
+            <button type="button" onClick={() => setInfo({ kind: 'note', id: 'bug' })}>
+              Report a bug
+            </button>
+          </div>
+        </div>
+        <div className="lp-footer-base">
+          <p>© 2026 annotated · annotated.click</p>
+          <p>Windows-first · Local free · Pro optional</p>
         </div>
       </footer>
-
-      <section className="lp-wordmark" aria-label="annotated">
-        <img src="/landing/moss-wordmark.jpg" alt="" />
-        <strong>annotated</strong>
-      </section>
 
       {info ? <InfoDialog sheet={info} onClose={() => setInfo(null)} /> : null}
     </div>
