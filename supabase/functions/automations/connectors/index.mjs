@@ -3,6 +3,7 @@ import * as notion from './notion.mjs'
 import * as linear from './linear.mjs'
 import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
+import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
   slack,
@@ -20,7 +21,7 @@ export function getConnector(name) {
  * @param {import('./types.mjs').MeetingSummary} meeting
  * @param {{ connector: string, integrationId?: string, options?: Record<string, unknown> }[]} actions
  * @param {Map<string, import('./types.mjs').IntegrationRow>} integrationsById
- * @param {{ fetchImpl?: typeof fetch, log?: (msg: string) => void }} deps
+ * @param {{ fetchImpl?: typeof fetch, resolveHost?: (host: string) => Promise<string[]>, env?: Record<string, string>, event?: string, log?: (msg: string) => void }} deps
  */
 export async function runActions(meeting, actions, integrationsById, deps = {}) {
   const out = []
@@ -41,7 +42,12 @@ export async function runActions(meeting, actions, integrationsById, deps = {}) 
         }
       }
     }
-    const result = await mod.sendSummary(meeting, integration, action.options || {}, deps)
+    const credentialPlain = integration ? await openCredentials(integration.credentialsEncrypted, deps.env || {}) : ''
+    const result = await mod.sendSummary(meeting, integration, action.options || {}, {
+      ...deps,
+      accessToken: parseAccessToken(credentialPlain),
+      credentialPlain,
+    })
     out.push(result)
   }
   return out
