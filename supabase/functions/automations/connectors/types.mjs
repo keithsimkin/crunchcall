@@ -1,4 +1,4 @@
-/** @typedef {'slack' | 'notion' | 'linear' | 'hubspot' | 'webhook'} ConnectorProvider */
+/** @typedef {'slack' | 'notion' | 'linear' | 'hubspot' | 'webhook' | 'zapier' | 'make'} ConnectorProvider */
 
 /**
  * @typedef {object} MeetingSummary

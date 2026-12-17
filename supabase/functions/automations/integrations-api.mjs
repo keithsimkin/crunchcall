@@ -2,7 +2,7 @@ import { authorizeUrl, exchangeCode, isOAuthProvider, issueState, verifyState } 
 import { encryptSecret, tokenKey } from './secrets.mjs'
 import { inspectWebhookUrl } from './ssrf.mjs'
 
-const PROVIDERS = new Set(['slack', 'notion', 'linear', 'hubspot', 'webhook'])
+const PROVIDERS = new Set(['slack', 'notion', 'linear', 'hubspot', 'webhook', 'zapier', 'make'])
 
 function cleanLine(value, max) {
   return String(value || '').replace(/[\u0000\r\n]/g, '').trim().slice(0, max)
@@ -17,16 +17,19 @@ export function cleanConfig(config) {
   if ('titleProperty' in source) out.titleProperty = cleanLine(source.titleProperty, 80)
   if ('email' in source) out.email = cleanLine(source.email, 200)
   if ('webhookUrl' in source) out.webhookUrl = cleanLine(source.webhookUrl, 2000)
+  if ('signingSecret' in source) out.signingSecret = cleanLine(source.signingSecret, 200)
   if ('logNotes' in source) out.logNotes = source.logNotes === true
   return out
 }
 
 export function publicIntegration(row) {
+  const config = row.config && typeof row.config === 'object' ? { ...row.config } : {}
+  delete config.signingSecret
   return {
     id: row.id,
     provider: row.provider,
     label: row.label || '',
-    config: row.config && typeof row.config === 'object' ? row.config : {},
+    config,
     hasCredentials: Boolean(row.credentialsEncrypted && String(row.credentialsEncrypted).trim()),
     createdAt: row.createdAt || row.created_at || null,
     updatedAt: row.updatedAt || row.updated_at || null,
@@ -78,7 +81,7 @@ async function saveIntegration(store, userId, provider, body, env) {
   let token = typeof body.token === 'string' ? body.token.trim() : ''
   if (token) {
     if (token.length > 8000) return { error: 'token', status: 400 }
-    if (provider === 'webhook') {
+    if (provider === 'webhook' || provider === 'zapier' || provider === 'make') {
       const verdict = inspectWebhookUrl(token)
       if (!verdict.ok) return { error: verdict.reason, status: 400 }
       token = verdict.url
@@ -137,7 +140,7 @@ export async function handleIntegrationApi(request, path, ctx) {
     return json({ ok: false, reason: 'method' }, 405)
   }
 
-  const tokenPath = /^\/api\/integrations\/(slack|notion|linear|hubspot|webhook)\/token$/.exec(path)
+  const tokenPath = /^\/api\/integrations\/(slack|notion|linear|hubspot|webhook|zapier|make)\/token$/.exec(path)
   if (tokenPath) {
     if (request.method !== 'POST') return json({ ok: false, reason: 'method' }, 405)
     const user = await store.userFromToken(token)

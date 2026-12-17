@@ -51,6 +51,21 @@ The scaffold ships clickable versions of the three things that make a note worth
 
   No audio, no API keys, no edits. See [`docs/MCP.md`](docs/MCP.md) for client setup and the five exposed tools.
 
+## Developer platforms
+
+Zapier, Make, and signed `meeting.ready` webhooks: [`docs/ZAPIER.md`](docs/ZAPIER.md), [`docs/MAKE.md`](docs/MAKE.md).
+
+Public HTTP API: [`docs/PUBLIC_API.md`](docs/PUBLIC_API.md). OpenAPI document: `https://annotated.click/api/openapi.json`.
+
+CLI (`ANNOTATED_TOKEN` is a Supabase user access token):
+
+```bash
+bun run annotated meetings list
+bun run annotated ask "What did we decide about the overlay?"
+```
+
+Raycast commands for search, the last summary, and Ask live in [`extensions/raycast-annotated`](extensions/raycast-annotated). They call this hosted API. Notes that stay on this PC use the local MCP server above.
+
 ## Product north star
 
 1. Capture meeting audio on the PC by default (bot join only on the optional Pro / Cloud path)

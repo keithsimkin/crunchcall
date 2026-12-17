@@ -3,6 +3,8 @@ import * as notion from './notion.mjs'
 import * as linear from './linear.mjs'
 import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
+import * as zapier from './zapier.mjs'
+import * as make from './make.mjs'
 import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
@@ -11,6 +13,8 @@ const MAP = {
   linear,
   hubspot,
   webhook,
+  zapier,
+  make,
 }
 
 export function getConnector(name) {

@@ -1,0 +1,175 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "annotated public API",
+    "version": "0.1.0",
+    "description": "Meetings, ask, automations, bot schedule, and Zapier/Make hooks."
+  },
+  "servers": [{ "url": "https://annotated.click" }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "MeetingReady": {
+        "type": "object",
+        "required": ["event", "meeting"],
+        "properties": {
+          "event": { "type": "string", "enum": ["meeting.ready"] },
+          "meeting": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "summary": { "type": "string" },
+              "takeaways": { "type": "array", "items": { "type": "string" } },
+              "actionItems": { "type": "array", "items": { "type": "object" } },
+              "startedAt": { "type": "integer", "nullable": true },
+              "endedAt": { "type": "integer", "nullable": true }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/meetings": {
+      "get": {
+        "summary": "List meetings",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "in": "query", "name": "workspaceId", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Meeting list" }, "401": { "description": "Missing or invalid token" } }
+      }
+    },
+    "/api/meetings/{id}": {
+      "get": {
+        "summary": "Get one meeting",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Meeting, notes, utterances, and action items" },
+          "404": { "description": "Unknown id" }
+        }
+      }
+    },
+    "/api/meetings/ask": {
+      "post": {
+        "summary": "Ask cloud meetings",
+        "description": "Returns text plus citations. Extractive when no writer key is configured.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["question"],
+                "properties": {
+                  "question": { "type": "string" },
+                  "meetingId": { "type": "string" },
+                  "workspaceId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Answer and citations" } }
+      }
+    },
+    "/api/automations/run": {
+      "post": {
+        "summary": "Run meeting automations",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["meetingId"],
+                "properties": {
+                  "meetingId": { "type": "string" },
+                  "event": { "type": "string" },
+                  "meeting": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Per-rule execution results" } }
+      }
+    },
+    "/api/bot/schedule": {
+      "post": {
+        "summary": "Schedule a meeting bot",
+        "description": "Does not check a bearer token in this spike. Returns 503 when RECALL_API_KEY is unset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["meetingUrl"],
+                "properties": {
+                  "meetingUrl": { "type": "string" },
+                  "meetingId": { "type": "string" },
+                  "workspaceId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Scheduled job" },
+          "503": { "description": "Recall is not configured or the pool is exhausted" }
+        }
+      }
+    },
+    "/api/hooks/subscribe": {
+      "post": {
+        "summary": "Subscribe a Zapier or Make REST Hook",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetUrl": { "type": "string" },
+                  "hookUrl": { "type": "string" },
+                  "event": { "type": "string", "enum": ["meeting.ready"] },
+                  "platform": { "type": "string", "enum": ["zapier", "make"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Subscription id and signing secret" } }
+      }
+    },
+    "/api/hooks/subscribe/{id}": {
+      "delete": {
+        "summary": "Unsubscribe a REST Hook",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Removed" } }
+      }
+    },
+    "/api/hooks/sample": {
+      "get": {
+        "summary": "Sample meeting.ready payload",
+        "parameters": [{ "in": "query", "name": "zapier", "schema": { "type": "string", "enum": ["1"] } }],
+        "responses": {
+          "200": {
+            "description": "Sample payload",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MeetingReady" } } }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": { "summary": "This document", "responses": { "200": { "description": "OpenAPI JSON" } } }
+    }
+  }
+}

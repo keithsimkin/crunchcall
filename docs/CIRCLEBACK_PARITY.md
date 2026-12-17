@@ -181,7 +181,7 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 - Bot video: sample screen-share frames → vision/OCR → attach “slides/docs mentioned” section into notes (Ask-indexable).
 - Desktop: optional recording of display alongside WASAPI (already directionally in Circleback FAQ); feed same vision path when cloud sync is on.
 - Importers: Fathom, Fireflies, Granola, Read AI (export ZIP/JSON/API) → `source=import` meetings.
-- Public API + CLI for power users (Circleback parity checkbox).
+- Public API + CLI for power users (Circleback parity checkbox). See [`docs/PUBLIC_API.md`](PUBLIC_API.md), [`docs/CLI.md`](CLI.md), [`docs/ZAPIER.md`](ZAPIER.md), and [`docs/MAKE.md`](MAKE.md).
 
 **Exit:** Imported history searchable; at least one screen artifact cited in a note.
 
