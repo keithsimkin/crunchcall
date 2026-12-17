@@ -1,3 +1,11 @@
+import {
+  answerQuestion,
+  generateMeetingNotes,
+  mapCitation,
+  searchCorpus,
+  shouldGenerateNotes,
+} from './writer.mjs'
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function log(event, fields) {
@@ -300,6 +308,19 @@ export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
       })
       return { meetingId, clientId }
     },
+
+    async search(workspaceIds, query, scope = {}) {
+      const q = asString(query, 500).trim()
+      if (!workspaceIds.length || !q) return []
+      const body = { search_query: q, workspace_ids: workspaceIds }
+      if (scope.meetingId) body.only_ref = asString(String(scope.meetingId), 128)
+      const rows = await rest('rpc/search_meeting_corpus', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(body),
+      })
+      return (Array.isArray(rows) ? rows : []).map(mapCitation)
+    },
   }
 }
 
@@ -313,6 +334,11 @@ export function createMemoryMeetings(seed = {}) {
 
   function key(userId, workspaceId) {
     return `${userId}:${workspaceId}`
+  }
+
+  function nextMeetingId() {
+    const n = (meetings.size + 1).toString(16).padStart(12, '0')
+    return `00000000-0000-4000-8000-${n}`
   }
 
   if (seed.workspaceId && seed.userId) {
@@ -357,7 +383,7 @@ export function createMemoryMeetings(seed = {}) {
       }
     },
     async createMeeting({ workspaceId, userId, body }) {
-      const id = `meet_${meetings.size + 1}`
+      const id = nextMeetingId()
       const row = {
         id,
         workspace_id: workspaceId,
@@ -376,7 +402,7 @@ export function createMemoryMeetings(seed = {}) {
           return row.id
         }
       }
-      const id = `meet_${meetings.size + 1}`
+      const id = nextMeetingId()
       const row = { id, workspace_id: workspaceId, client_id: clientId, ...patch }
       meetings.set(id, row)
       return id
@@ -401,6 +427,23 @@ export function createMemoryMeetings(seed = {}) {
         actionItems: payload.actionItems || payload.actions,
       })
       return { meetingId, clientId }
+    },
+
+    async search(workspaceIds, query, scope = {}) {
+      const records = []
+      for (const meeting of meetings.values()) {
+        if (!workspaceIds.includes(meeting.workspace_id)) continue
+        if (scope.meetingId) {
+          const ref = String(scope.meetingId)
+          if (meeting.id !== ref && meeting.client_id !== ref) continue
+        }
+        records.push({
+          meeting,
+          notes: notesByMeeting.get(meeting.id) || null,
+          utterances: utterancesByMeeting.get(meeting.id) || [],
+        })
+      }
+      return searchCorpus(records, query)
     },
   }
 }
@@ -483,8 +526,99 @@ export async function handleMeetings(request, env, overrides = {}) {
     })
     if (result.error === 'client') return json({ ok: false, reason: 'client' }, 400)
     if (result.error) return json({ ok: false, reason: 'unavailable' }, 503)
-    log('sync', { ok: true, meetingId: result.meetingId })
-    return json({ ok: true, meetingId: result.meetingId, clientId: result.clientId })
+    let notesGenerated = false
+    let writer = null
+    let model = null
+    if (shouldGenerateNotes(body.value)) {
+      try {
+        const generated = await generateMeetingNotes(store, result.meetingId, env, body.value, overrides.fetchImpl)
+        if (generated.ok) {
+          notesGenerated = true
+          writer = generated.mode
+          model = generated.model
+        }
+      } catch {
+        log('notes.generate', { ok: false, meetingId: result.meetingId })
+      }
+    }
+    log('sync', { ok: true, meetingId: result.meetingId, notesGenerated })
+    return json({
+      ok: true,
+      meetingId: result.meetingId,
+      clientId: result.clientId,
+      notesGenerated,
+      ...(writer ? { writer, model } : {}),
+    })
+  }
+
+  if (path === '/api/meetings/ask' && request.method === 'POST') {
+    const body = await readJson(request)
+    if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
+    const question = asString(body.value.question, 4000).trim()
+    if (!question) return json({ ok: false, reason: 'question' }, 400)
+    await store.ensureProfile(user.id)
+    let workspaceIds = []
+    const requested = typeof body.value.workspaceId === 'string' ? body.value.workspaceId : ''
+    if (!requested) {
+      const personal = await store.ensurePersonalWorkspace(user.id, user.email)
+      const memberIds = await store.memberWorkspaceIds(user.id)
+      workspaceIds = memberIds.length ? memberIds : [personal]
+    } else if (!UUID_RE.test(requested) || !(await store.isMember(user.id, requested))) {
+      return json({ ok: false, reason: 'forbidden' }, 403)
+    } else {
+      workspaceIds = [requested]
+    }
+    let citations = []
+    try {
+      citations = await store.search(workspaceIds, question, {
+        meetingId: typeof body.value.meetingId === 'string' ? body.value.meetingId : '',
+      })
+    } catch {
+      log('ask', { ok: false, reason: 'search' })
+      return json({ ok: false, reason: 'unavailable' }, 503)
+    }
+    const answer = await answerQuestion({
+      fetchImpl: overrides.fetchImpl,
+      env,
+      apiKey: body.value.apiKey,
+      question,
+      citations,
+    })
+    log('ask', { ok: true, hits: citations.length, mode: answer.mode })
+    return json({
+      ok: true,
+      text: answer.text,
+      source: answer.source,
+      mode: answer.mode,
+      model: answer.model,
+      citations,
+    })
+  }
+
+  const generate = path.match(/^\/api\/meetings\/([^/]+)\/generate$/)
+  if (generate && request.method === 'POST') {
+    const id = generate[1]
+    if (!UUID_RE.test(id)) return json({ ok: false, reason: 'not_found' }, 404)
+    const body = await readJson(request)
+    if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
+    const bundle = await store.getMeeting(id)
+    if (!bundle) return json({ ok: false, reason: 'not_found' }, 404)
+    if (!(await store.isMember(user.id, bundle.meeting.workspace_id))) {
+      return json({ ok: false, reason: 'forbidden' }, 403)
+    }
+    const generated = await generateMeetingNotes(store, id, env, body.value, overrides.fetchImpl)
+    if (!generated.ok) {
+      const status = generated.reason === 'not_ready' ? 409 : generated.reason === 'empty' ? 422 : 404
+      return json({ ok: false, reason: generated.reason }, status)
+    }
+    log('notes.generate', { ok: true, id, mode: generated.mode })
+    return json({
+      ok: true,
+      meetingId: id,
+      mode: generated.mode,
+      model: generated.model,
+      summary: generated.summary,
+    })
   }
 
   const detail = path.match(/^\/api\/meetings\/([^/]+)$/)

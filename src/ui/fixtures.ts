@@ -418,6 +418,8 @@ export function statusLabel(status: MeetingStatus): string {
       return 'Writing'
     case 'draft':
       return 'Draft'
+    case 'failed':
+      return 'Failed'
   }
 }
 

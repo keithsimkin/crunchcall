@@ -38,7 +38,7 @@ Example configs:
 
 ## Edge function
 
-Deploy `supabase/functions/calendar-bot`. Set `BOT_SCHEDULE_URL` to the base URL that exposes `POST /api/bot/schedule` (Recall adapter later). Without it, tick still returns filter results but scheduling returns `no_schedule_url` unless tests inject `scheduleBot`.
+Deploy `supabase/functions/calendar-bot`. Set `BOT_SCHEDULE_URL` to the base URL that exposes `POST /api/bot/schedule`. That route now requires a Pro user’s bearer token (see `docs/BOT.md`). This tick does not send one, so a live call returns 401 until the worker forwards the account token. Without `BOT_SCHEDULE_URL`, tick still returns filter results but scheduling returns `no_schedule_url` unless tests inject `scheduleBot`.
 
 ### Tick (fixtures)
 

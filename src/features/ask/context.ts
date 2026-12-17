@@ -4,6 +4,7 @@ import { projectForMeeting, searchMeetings } from '../../ui/search'
 import { notesFor } from '../desk/notesIndex'
 import type { MeetingRow, ProjectFolder } from '../../ui/fixtures'
 import { emptyAskTags, meetingsForTags, skillById, type AskSkill, type AskTags } from './mentions'
+import { ASK_SYSTEM } from './system'
 
 export type AskFocus =
   | { page: 'list' }
@@ -20,16 +21,6 @@ export type AskPack = {
   system: string
   prompt: string
 }
-
-const SYSTEM = [
-  'You are annotated’s in-app assistant.',
-  'Answer only from the CONTEXT the user already has in the app (meetings, notes, actions, projects, calendar, dictations).',
-  'When SKILL, TAGGED MEETINGS, TAGGED PROJECTS, or TAGGED PEOPLE is present, answer from that scope first and follow the skill.',
-  'Otherwise prefer the FOCUS section; use RELATED and CORPUS only when needed.',
-  'Be concise. Name the meeting or project when you cite a fact.',
-  'If the context does not contain the answer, say you do not see it in their notes.',
-  'Do not invent owners, dates, or quotes.',
-].join(' ')
 
 function clip(text: string, max: number): string {
   const trimmed = text.trim()
@@ -251,7 +242,7 @@ export function buildAskPack(input: {
 
   return {
     focusLabel: scope.label || focus.label,
-    system: SYSTEM,
+    system: ASK_SYSTEM,
     prompt: `CONTEXT\n${context}\n\nQUESTION\n${question}`,
   }
 }

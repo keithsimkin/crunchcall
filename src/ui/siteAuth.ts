@@ -241,6 +241,7 @@ export function routeSignedInUser(pathname = window.location.pathname) {
   if (pathname === '/buy' || pathname.startsWith('/buy/')) return session
   if (pathname === '/account' || pathname.startsWith('/account/')) return session
   if (pathname === '/privacy' || pathname === '/terms') return session
+  if (pathname === '/meetings' || pathname.startsWith('/meetings/')) return session
   window.location.replace('/account')
   return session
 }
