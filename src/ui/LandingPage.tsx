@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { WINDOWS_INSTALLER_URL } from './download'
 import { DownloadIcon, LogoMark } from './icons'
 import { BUY_URL } from './useLicense'
@@ -7,27 +7,20 @@ import { LandingProductDemo } from './LandingProductDemo'
 import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
 
-const mcpDataLeaves = [
-  { id: 'meetings', label: 'Meetings', hint: 'list & search', x: 14, y: 18 },
-  { id: 'summaries', label: 'Summaries', hint: 'read notes', x: 8, y: 48 },
-  { id: 'actions', label: 'Next steps', hint: 'owners & dates', x: 14, y: 78 },
+/** MCP clients — left rail (Intray-style icon strip). */
+const mcpClients = [
+  { id: 'claude', name: 'Claude', src: '/logos/claude.svg' },
+  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg' },
+  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg' },
+  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg' },
 ] as const
 
-const mcpToolLeaves = [
-  { id: 'claude', name: 'Claude', src: '/logos/claude.svg', x: 86, y: 14 },
-  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg', x: 92, y: 38 },
-  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg', x: 92, y: 62 },
-  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg', x: 86, y: 86 },
-] as const
-
-const mcpBranches = [
-  { id: 'to-meetings', d: 'M450 240 C340 230 250 150 145 95' },
-  { id: 'to-summaries', d: 'M450 240 C320 240 200 240 95 240' },
-  { id: 'to-actions', d: 'M450 240 C340 250 250 330 145 385' },
-  { id: 'to-claude', d: 'M450 240 C560 200 680 130 770 80' },
-  { id: 'to-cursor', d: 'M450 240 C580 220 700 195 820 185' },
-  { id: 'to-chatgpt', d: 'M450 240 C580 260 700 285 820 295' },
-  { id: 'to-gemini', d: 'M450 240 C560 280 680 350 770 400' },
+/** Call surfaces notes come from — right rail. */
+const mcpSources = [
+  { id: 'zoom', name: 'Zoom', src: '/logos/zoom-mark.svg' },
+  { id: 'meet', name: 'Google Meet', src: '/logos/meet.svg' },
+  { id: 'teams', name: 'Microsoft Teams', src: '/logos/teams.svg' },
+  { id: 'slack', name: 'Slack', src: '/logos/slack.svg' },
 ] as const
 
 function ConnectTree() {
@@ -36,68 +29,29 @@ function ConnectTree() {
       className="lp-mcp-tree"
       aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
     >
-      <svg className="lp-mcp-branches" viewBox="0 0 900 480" aria-hidden="true">
-        {mcpBranches.map((branch, index) => (
-          <path
-            key={branch.id}
-            className="lp-mcp-branch"
-            d={branch.d}
-            style={{ '--lp-branch-i': String(index) } as CSSProperties}
-          />
+      <div className="lp-mcp-rail" aria-hidden="true">
+        {mcpClients.map((mark) => (
+          <span key={mark.id} className="lp-mcp-mark" title={mark.name}>
+            <img src={mark.src} alt="" />
+          </span>
         ))}
-      </svg>
-
-      <div className="lp-mcp-hub">
-        <span className="lp-mcp-hub-mark">
-          <LogoMark size={28} />
-        </span>
-        <span className="lp-mcp-hub-copy">
-          <strong>MCP</strong>
-          <small>Local or hosted</small>
-        </span>
       </div>
 
-      {mcpDataLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-data"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-dot" aria-hidden="true" />
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.label}</strong>
-            <small>{leaf.hint}</small>
-          </span>
-        </div>
-      ))}
+      <span className="lp-mcp-fade is-to-hub" aria-hidden="true" />
 
-      {mcpToolLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-tool"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index + mcpDataLeaves.length),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-tile">
-            <img src={leaf.src} alt="" />
+      <span className="lp-mcp-hub" title="annotated MCP — local or hosted">
+        <LogoMark size={28} />
+      </span>
+
+      <span className="lp-mcp-fade is-from-hub" aria-hidden="true" />
+
+      <div className="lp-mcp-rail" aria-hidden="true">
+        {mcpSources.map((mark) => (
+          <span key={mark.id} className="lp-mcp-mark" title={mark.name}>
+            <img src={mark.src} alt="" />
           </span>
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.name}</strong>
-            <small>MCP client</small>
-          </span>
-        </div>
-      ))}
+        ))}
+      </div>
     </figure>
   )
 }
