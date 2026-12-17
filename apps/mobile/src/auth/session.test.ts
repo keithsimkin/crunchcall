@@ -18,6 +18,7 @@ mock.module('expo-secure-store', () => ({
 
 const {
   __holdStorageMutationsForTests,
+  __holdStorageReadsForTests,
   __resetAuthSessionForTests,
   clearSession,
   forceRefresh,
@@ -104,4 +105,59 @@ test('stale refresh cannot resurrect a cleared session', async () => {
 
   expect(await readSession()).toBeNull();
   expect(secure.get('annotated.access_token')).toBeUndefined();
+});
+
+test('delayed session read cannot refresh A under a newer generation', async () => {
+  await writeSession(sessionA);
+
+  let fetchCount = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    fetchCount += 1;
+    return new Response(
+      JSON.stringify({
+        access_token: 'access-stale',
+        refresh_token: 'refresh-stale',
+        expires_in: 3600,
+        user: { email: 'stale@example.com' },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  const releaseReads = __holdStorageReadsForTests();
+  const refreshPromise = forceRefresh();
+  await Bun.sleep(30);
+
+  const clearPromise = clearSession();
+  const writePromise = writeSession(sessionB);
+  releaseReads();
+  await Promise.all([refreshPromise, clearPromise, writePromise]);
+  globalThis.fetch = originalFetch;
+
+  const stored = await readSession();
+  expect(stored?.access_token).toBe('access-b');
+  expect(stored?.email).toBe('b@example.com');
+  expect(fetchCount).toBe(0);
+});
+
+test('delayed session read cannot clear B after a 401 for A', async () => {
+  await writeSession(sessionA);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{"error":"invalid"}', { status: 401 })) as typeof fetch;
+
+  const releaseReads = __holdStorageReadsForTests();
+  const refreshPromise = forceRefresh();
+  await Bun.sleep(30);
+
+  const clearPromise = clearSession();
+  const writePromise = writeSession(sessionB);
+  releaseReads();
+  await Promise.all([refreshPromise, clearPromise, writePromise]);
+  globalThis.fetch = originalFetch;
+
+  const stored = await readSession();
+  expect(stored?.access_token).toBe('access-b');
+  expect(stored?.email).toBe('b@example.com');
 });
