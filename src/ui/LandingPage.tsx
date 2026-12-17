@@ -3,6 +3,7 @@ import { WINDOWS_INSTALLER_URL } from './download'
 import { DownloadIcon, LogoMark } from './icons'
 import { BUY_URL } from './useLicense'
 import { legalCopy, SUPPORT_EMAIL, type LegalKind } from './legalCopy'
+import { LandingProductDemo } from './LandingProductDemo'
 import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
 
@@ -504,13 +505,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </div>
         </section>
 
-        <section className="lp-product-frame lp-reveal" aria-label="Product preview">
-          <div className="lp-product-shell">
-            <img
-              src="/landing/shot-hero.png?v=home"
-              alt="annotated Home with meeting history on Windows."
-            />
-          </div>
+        <section className="lp-product-frame lp-reveal" aria-label="Interactive product demo">
+          <LandingProductDemo />
         </section>
 
         <section className="lp-logos lp-reveal" aria-label="Call platforms">

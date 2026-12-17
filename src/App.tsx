@@ -4,8 +4,9 @@ import { meetingsCalendarEmpty } from './features/calendar/connectCopy'
 import { dismiss, onCalendarStart, resetCalendar, setActiveMeeting } from './features/calendar/store'
 import { clearDeskStorage } from './lib/storage'
 import { setIndexedNotes } from './features/desk/notesIndex'
-import { demoForced, disableDemoSeed, seedDemoData } from './features/desk/demoSeed'
+import { demoForced, disableDemoSeed, enableDemoSeed, seedDemoData } from './features/desk/demoSeed'
 import { deleteMeeting, loadDesk, saveFolders } from './features/desk/store'
+import { isAppHash, isEmbedDemo } from './ui/appSurface'
 import { demoAsk, type MeetingRow, type ProjectAccent, type ProjectFolder } from './ui/fixtures'
 import { CalendarIcon, DownloadIcon, ExternalLinkIcon, FolderIcon, GearIcon, HomeIcon, LiveIcon, LogoMark, MicIcon, PlugIcon, ShortcutIcon } from './ui/icons'
 import { emptyProfile, profileInitials, readProfile, writeProfile, type Profile } from './ui/profile'
@@ -87,12 +88,18 @@ export default function App() {
   const [licenseSheetOpen, setLicenseSheetOpen] = useState(false)
   const [profile, setProfile] = useState(() => {
     // Force only inside the isolated Electron demo profile. A browser ?demo=1
-    // visit still fills an empty desk, and leaves notes that are already there.
+    // / embed visit fills an empty desk and leaves existing notes alone.
     if (window.crunchcall?.demoIsolated) seedDemoData({ force: true })
-    else if (demoForced()) seedDemoData()
+    else if (isEmbedDemo()) {
+      enableDemoSeed()
+      seedDemoData()
+    } else if (demoForced()) seedDemoData()
     return readProfile()
   })
-  const [setupOpen, setSetupOpen] = useState(() => !readProfile().onboarded)
+  const [setupOpen, setSetupOpen] = useState(() => {
+    if (typeof window !== 'undefined' && isEmbedDemo()) return false
+    return !readProfile().onboarded
+  })
   const [showAsk, setShowAsk] = useState(false)
   const [searchNonce, setSearchNonce] = useState(0)
   const [dictateOpen, setDictateOpen] = useState(false)
@@ -102,7 +109,9 @@ export default function App() {
     if (window.crunchcall) return false
     // Auth callbacks use the hash for tokens/errors — that is not the product surface.
     if (hasAuthCallback()) return false
-    return window.location.hash !== '#app'
+    // Circleback-style product iframe / shareable demo — never show marketing chrome.
+    if (isEmbedDemo()) return false
+    return !isAppHash()
   })
   const desktop = typeof window !== 'undefined' && Boolean(window.crunchcall)
   const recording =
@@ -117,8 +126,17 @@ export default function App() {
   useEffect(() => {
     // The desktop window opens on the app. A browser without #app gets the
     // marketing page, and Open the app moves into the product.
-    if (!window.crunchcall) return
-    if (window.location.hash !== '#app') history.replaceState({ surface: 'app' }, '', '#app')
+    if (window.crunchcall) {
+      if (!isAppHash()) history.replaceState({ surface: 'app' }, '', '#app')
+      return
+    }
+    if (!isEmbedDemo()) return
+    document.documentElement.dataset.embed = 'demo'
+    if (!isAppHash()) {
+      history.replaceState({ surface: 'app', embed: true }, '', `${window.location.pathname}${window.location.search}#app`)
+    }
+    setMarketing(false)
+    setSetupOpen(false)
   }, [])
 
   useEffect(() => {
@@ -129,7 +147,7 @@ export default function App() {
       if (setupOpen) return
       setMarketing(false)
       setSettingsOpen(command === 'settings' ? 'machine' : null)
-      if (window.location.hash !== '#app') history.pushState({ surface: 'app' }, '', '#app')
+      if (!isAppHash()) history.pushState({ surface: 'app' }, '', '#app')
       if (command === 'dashboard') setView({ name: 'list' })
       else if (command === 'meeting') setView({ name: 'live', fresh: true })
       else if (command === 'calendar') setView({ name: 'calendar' })
@@ -141,7 +159,7 @@ export default function App() {
     return onCalendarStart(() => {
       setMarketing(false)
       setSettingsOpen(null)
-      if (window.location.hash !== '#app') history.pushState({ surface: 'app' }, '', '#app')
+      if (!isAppHash()) history.pushState({ surface: 'app' }, '', '#app')
       setView((current) => (current.name === 'live' ? current : { name: 'list' }))
     })
   }, [])
@@ -157,7 +175,11 @@ export default function App() {
         setMarketing(false)
         return
       }
-      if (!desktop && window.location.hash !== '#app') {
+      if (!desktop && isEmbedDemo()) {
+        setMarketing(false)
+        return
+      }
+      if (!desktop && !isAppHash()) {
         setMarketing(true)
         return
       }
@@ -509,12 +531,12 @@ export default function App() {
     if (fromPrompt) dismiss(event.instanceKey)
     setMarketing(false)
     setSettingsOpen(null)
-    if (window.location.hash !== '#app') history.pushState({ surface: 'app' }, '', '#app')
+    if (!isAppHash()) history.pushState({ surface: 'app' }, '', '#app')
     setView({ name: 'live', fresh: true, title: event.title, instanceKey: event.instanceKey })
   }
 
   function openFromLanding(next?: 'list' | 'live' | 'settings') {
-    if (window.location.hash !== '#app') history.pushState({ surface: 'app' }, '', '#app')
+    if (!isAppHash()) history.pushState({ surface: 'app' }, '', '#app')
     setMarketing(false)
     setSettingsOpen(next === 'settings' ? 'machine' : null)
     if (next === 'live') setView({ name: 'live', fresh: true })
