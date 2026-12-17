@@ -27,9 +27,7 @@ Base URL after deploy:
 
 `https://<project-ref>.supabase.co/functions/v1/meetings`
 
-Optional Netlify rewrite (not wired in `netlify.toml` yet):
-
-`/api/meetings` → `.../functions/v1/meetings/api/meetings`
+Netlify (`netlify.toml`) proxies `/api/meetings` and `/api/meetings/*` to `.../functions/v1/meetings/api/meetings`.
 
 All routes require `Authorization: Bearer <supabase-user-jwt>`.
 
@@ -38,7 +36,9 @@ All routes require `Authorization: Bearer <supabase-user-jwt>`.
 | `GET` | `/api/meetings?workspaceId=` | List meetings (newest first). Omit `workspaceId` to use the personal workspace (created on first call). |
 | `POST` | `/api/meetings` | Create a meeting (`workspaceId`, `title`, `status`, optional `clientId`, metadata). |
 | `GET` | `/api/meetings/:id` | Meeting plus `notes`, `utterances`, `actionItems`. `:id` is the cloud UUID. |
-| `POST` | `/api/meetings/sync/upload` | Upsert by desktop `meeting.id` / `clientId` and replace child rows. |
+| `DELETE` | `/api/meetings/:id` | Delete the cloud meeting. Child notes, utterances, action items, and recordings cascade. |
+| `POST` | `/api/meetings/sync/upload` | Upsert by desktop `meeting.id` / `clientId`. Notes are last-write-wins; utterances are append-only. |
+| `POST` | `/api/meetings/sync/delete` | Delete by desktop `clientId`. Missing rows return `{ "ok": true, "deleted": false }`. |
 
 ### Sync upload body
 
@@ -70,6 +70,14 @@ All routes require `Authorization: Bearer <supabase-user-jwt>`.
 
 Response: `{ "ok": true, "meetingId": "<uuid>", "clientId": "..." }`.
 
+### Conflict policy
+
+`notes.updatedAt` is milliseconds. The stored note is replaced only when the incoming timestamp is greater than or equal to `notes.updated_at`. Action items are replaced in the same case so they stay with the winning note.
+
+Utterances are never deleted by upload. A line is inserted when its `id` is not already stored as `utterances.client_id`.
+
+The schema has no retention-days column. Delete-everywhere is the cascade delete above. See [DESKTOP_SYNC.md](./DESKTOP_SYNC.md).
+
 ## Deploy
 
 ```bash
@@ -88,7 +96,7 @@ bun test supabase/functions/meetings/meetings.test.mjs
 
 ## Related docs
 
-- [`docs/BILLING.md`](/C:/Users/CORE%20i5/.t3/worktrees/meatola/t3-code-c437ab61-d4a43473790ac23c/docs/BILLING.md) — edge function auth pattern
+- [`docs/BILLING.md`](./BILLING.md) — edge function auth pattern
 - Local SQLite shapes: `native/crates/crunchcall-db/src/lib.rs`
 
 `docs/CIRCLEBACK_PARITY.md` was referenced in planning but is not in the repo yet; this schema mirrors the desktop DB entities plus workspace/calendar/bot stubs for later Circleback-style parity.

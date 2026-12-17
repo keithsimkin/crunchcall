@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { CalendarEvent } from '../features/calendar/ics'
 import { duePhrase, formatWhen } from '../features/calendar/format'
 import { AppReel } from './AppReel'
+import { CloudLibrary } from './CloudLibrary'
 import { statusLabel, type MeetingRow } from './fixtures'
 import { CalendarIcon, PlusIcon, SearchIcon } from './icons'
 
@@ -19,6 +20,9 @@ type MeetingsScreenProps = {
   onStartCalendar: (event: CalendarEvent) => void
   onDismissCalendar: (instanceKey: string) => void
   onOpenCalendar: () => void
+  saveToCloud: boolean
+  onSaveToCloud: (next: boolean) => void
+  onOpenCloudSettings: () => void
 }
 
 export function StartAsk({
@@ -167,8 +171,13 @@ export function MeetingsScreen({
   onStartCalendar,
   onDismissCalendar,
   onOpenCalendar,
+  onRemove,
+  saveToCloud,
+  onSaveToCloud,
+  onOpenCloudSettings,
 }: MeetingsScreenProps) {
   const [query, setQuery] = useState('')
+  const [library, setLibrary] = useState<'local' | 'cloud'>('local')
   const ready = rows.filter((row) => row.status === 'ready').length
   const live = rows.filter((row) => row.status === 'live').length
   const captured = rows.reduce((sum, row) => sum + minutesOf(row.duration), 0)
@@ -200,7 +209,15 @@ export function MeetingsScreen({
       <div className="hint-bar">
         <div className="hint-lead">
           <p id="home-title">
-            Notes stay <kbd>on this PC</kbd>
+            {library === 'cloud' ? (
+              <>
+                Notes in your <kbd>account</kbd>
+              </>
+            ) : (
+              <>
+                Notes stay <kbd>on this PC</kbd>
+              </>
+            )}
           </p>
           <AppReel />
           <span className="hint-aside">No bot joins the call.</span>
@@ -224,6 +241,36 @@ export function MeetingsScreen({
         />
       ) : null}
 
+      <div className="history-head">
+        <div className="history-tools">
+          <div className="seg" role="radiogroup" aria-label="Meeting library">
+            <button type="button" role="radio" aria-checked={library === 'local'} className={library === 'local' ? 'on' : ''} onClick={() => setLibrary('local')}>
+              On this PC
+            </button>
+            <button type="button" role="radio" aria-checked={library === 'cloud'} className={library === 'cloud' ? 'on' : ''} onClick={() => setLibrary('cloud')}>
+              Cloud
+            </button>
+          </div>
+          <span className="save-cloud">
+            Save to cloud
+            <button
+              type="button"
+              role="switch"
+              aria-checked={saveToCloud}
+              aria-label="Save finished meetings to cloud"
+              className={saveToCloud ? 'switch on' : 'switch'}
+              onClick={() => onSaveToCloud(!saveToCloud)}
+            >
+              <span />
+            </button>
+          </span>
+        </div>
+      </div>
+
+      {library === 'cloud' ? <CloudLibrary onOpenSettings={onOpenCloudSettings} onRemoveLocal={onRemove} /> : null}
+
+      {library === 'local' ? (
+      <>
       <div className="stat-strip">
         <article>
           <span>Meetings</span>
@@ -291,6 +338,8 @@ export function MeetingsScreen({
           </section>
         ))
       )}
+      </>
+      ) : null}
     </section>
   )
 }

@@ -74,6 +74,18 @@ status = 302
 force = true
 
 [[redirects]]
+from = "/api/meetings"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/meetings/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/bot/schedule"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/schedule"
 status = 200

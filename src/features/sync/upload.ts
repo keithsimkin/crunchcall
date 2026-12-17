@@ -1,47 +1,41 @@
-import { SITE_URL } from '../../ui/useLicense'
+import { readMeetingBundle } from '../desk/store'
+import { desktopAccessToken } from '../../ui/desktopSiteAuth'
+import { meetingsRequest } from './api'
+import { buildMeetingSyncPayload } from './buildPayload'
 import type { MeetingSyncPayload } from './types'
 
 export const MEETING_SYNC_UPLOAD_PATH = '/api/meetings/sync/upload'
 
-export const MEETING_SYNC_UPLOAD_URL = `${SITE_URL}${MEETING_SYNC_UPLOAD_PATH}`
-
-export type UploadResult = { ok: true } | { ok: false; message: string }
+export type UploadResult = { ok: true; meetingId?: string } | { ok: false; message: string }
 
 export async function uploadMeetingSync(accessToken: string, payload: MeetingSyncPayload): Promise<UploadResult> {
-  const token = accessToken.trim()
-  if (!token) return { ok: false, message: 'Sign in to your annotated account first.' }
-
-  let response: Response
-  try {
-    response = await fetch(MEETING_SYNC_UPLOAD_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-  } catch {
-    return { ok: false, message: 'Could not reach annotated.click. Check your connection and try again.' }
-  }
-
-  if (response.status === 404) {
-    return {
-      ok: false,
-      message: 'Cloud upload is not available yet — the server returned 404 for /api/meetings/sync/upload.',
+  const result = await meetingsRequest(accessToken, MEETING_SYNC_UPLOAD_PATH, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  if (!result.ok) {
+    if (result.message.includes('404')) {
+      return {
+        ok: false,
+        message: 'Cloud upload is not available yet — the server returned 404 for /api/meetings/sync/upload.',
+      }
     }
+    return result
   }
+  const body = result.body as { meetingId?: unknown } | null
+  return { ok: true, meetingId: typeof body?.meetingId === 'string' ? body.meetingId : undefined }
+}
 
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '')
-    const trimmed = detail.trim().slice(0, 200)
-    return {
-      ok: false,
-      message: trimmed
-        ? `Upload failed (${response.status}): ${trimmed}`
-        : `Upload failed (${response.status}). Try again later.`,
-    }
+/** Upload one finished local meeting when “save to cloud” is on. */
+export async function uploadFinishedMeeting(meetingId: string): Promise<UploadResult> {
+  const session = await desktopAccessToken()
+  if (!session) return { ok: false, message: 'Sign in to your annotated account first.' }
+  const bundle = await readMeetingBundle(meetingId)
+  if (!bundle || bundle.meeting.status === 'live' || bundle.meeting.status === 'processing') {
+    return { ok: false, message: 'No finished meeting on this PC yet.' }
   }
-
-  return { ok: true }
+  return uploadMeetingSync(
+    session.access_token,
+    buildMeetingSyncPayload(bundle.meeting, bundle.notes, bundle.utterances, bundle.actions),
+  )
 }
