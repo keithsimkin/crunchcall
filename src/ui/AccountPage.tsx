@@ -250,7 +250,7 @@ export function AccountPage() {
               Download annotated for Windows
             </a>
             <p className="site-pass-foot">
-              Don&apos;t have an account? <a href="/buy">Buy Unlock</a>
+              Don&apos;t have an account? <a href="/buy?plan=pro_monthly">Start Pro</a>
             </p>
           </section>
 
@@ -267,13 +267,13 @@ export function AccountPage() {
     <SiteShell tone="desk" email={accountEmail || undefined} onSignOut={signOut}>
       <div className="site-desk">
         <header className="site-desk-head">
-          <h1>Your keys</h1>
-          <p>One purchase is one Windows PC. Each AppSumo code is another.</p>
+          <h1>Your account</h1>
+          <p>Manage your Pro subscription, downloads, and any AppSumo codes.</p>
         </header>
 
         <section className="site-desk-card">
           <h2>Windows</h2>
-          <p>The signed installer. Notes stay on that PC.</p>
+          <p>The signed installer for your subscribed desktop app.</p>
           <div className="site-desk-actions">
             <a className="is-primary" href={WINDOWS_INSTALLER_URL}>
               Download annotated
@@ -285,11 +285,11 @@ export function AccountPage() {
 
         {orders && orders.length === 0 ? (
           <section className="site-desk-card">
-            <h2>No license yet</h2>
-            <p>Buy Unlock once, or redeem an AppSumo code.</p>
+            <h2>No subscription yet</h2>
+            <p>Start Pro, or redeem an AppSumo code if you have one.</p>
             <div className="site-desk-actions">
-              <a className="is-primary" href="/buy">
-                Buy Unlock
+              <a className="is-primary" href="/buy?plan=pro_monthly">
+                Start Pro
               </a>
               <a className="is-quiet" href="/redeem">
                 Redeem a code
@@ -301,7 +301,7 @@ export function AccountPage() {
         {dodo.map((order) => (
           <LicenseCard
             key={order.order}
-            title="Unlock"
+            title="Pro"
             order={order}
             activations={activations.filter((row) => row.order === order.order)}
             revealed={Boolean(revealed[order.order])}

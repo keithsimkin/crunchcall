@@ -1036,9 +1036,12 @@ html[data-embed='demo'] .app {
 
 .lp-plans {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 36px;
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
   text-align: left;
 }
 
