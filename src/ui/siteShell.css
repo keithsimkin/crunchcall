@@ -604,3 +604,39 @@
     align-items: flex-start;
   }
 }
+
+.site-desk-card select,
+.site-import-paste {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--site-line);
+  border-radius: 12px;
+  background: #fbfcf9;
+  color: var(--site-ink);
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.site-import-paste {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.site-import-file {
+  display: block;
+  font-size: 13px;
+}
+
+.site-desk-card .import-batch-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.site-desk-card .import-batch-list li,
+.site-desk-card .import-empty {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--site-line);
+  font-size: 13px;
+}

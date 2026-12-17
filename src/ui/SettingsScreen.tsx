@@ -42,6 +42,7 @@ import {
   readSiteAuthStatus,
   signOutDesktopSite,
 } from './desktopSiteAuth'
+import { DeskImportSection } from './ImportAccess'
 import { ACCOUNT_URL, BUY_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
 
@@ -1143,6 +1144,11 @@ function CloudPage() {
           <Row title="Account" help="Open the Windows app to sign in and upload meetings.">
             <span className="pop-value">Desktop app</span>
           </Row>
+          <Row title="Imports" help="Upload a Fathom, Fireflies, Granola, or Read.ai export on your account page.">
+            <a className="btn small ghost" href="/account">
+              Open account
+            </a>
+          </Row>
         </Section>
       </div>
     )
@@ -1212,6 +1218,12 @@ function CloudPage() {
           </button>
         </Row>
       </Section>
+      <DeskImportSection
+        getToken={async () => {
+          const token = await desktopAccessToken()
+          return token?.ok ? token.access_token : null
+        }}
+      />
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>

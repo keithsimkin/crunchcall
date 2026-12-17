@@ -6,19 +6,13 @@ import { normalizeMeetingImport } from '../normalize.mjs'
  */
 export function parseReadAiExport(raw) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!data || typeof data !== 'object') throw new Error('invalid_payload')
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_payload')
   const meeting = data.meeting && typeof data.meeting === 'object' ? data.meeting : data
-  const segments = Array.isArray(meeting.segments)
-    ? meeting.segments
-    : Array.isArray(meeting.transcript)
-      ? meeting.transcript
-      : Array.isArray(data.segments)
-        ? data.segments
-        : []
+  const segments = segmentsOf(meeting, data)
 
   return normalizeMeetingImport({
     provider: 'readai',
-    externalId: String(meeting.meetingId ?? meeting.id ?? data.meetingId ?? ''),
+    externalId: String(meeting.meetingId ?? meeting.sessionId ?? meeting.id ?? data.meetingId ?? data.sessionId ?? ''),
     title: typeof meeting.name === 'string' ? meeting.name : typeof meeting.title === 'string' ? meeting.title : 'Read.ai meeting',
     startedAt: typeof meeting.startTime === 'string' ? meeting.startTime : typeof meeting.startedAt === 'string' ? meeting.startedAt : null,
     endedAt: typeof meeting.endTime === 'string' ? meeting.endTime : null,
@@ -45,6 +39,22 @@ export function parseReadAiExport(raw) {
       rawMarkdown: typeof meeting.notes === 'string' ? meeting.notes : null,
     },
   })
+}
+
+/**
+ * @param {Record<string, unknown>} meeting
+ * @param {Record<string, unknown>} data
+ */
+function segmentsOf(meeting, data) {
+  if (Array.isArray(meeting.segments)) return meeting.segments
+  if (Array.isArray(meeting.turns)) return meeting.turns
+  if (meeting.transcript && typeof meeting.transcript === 'object' && !Array.isArray(meeting.transcript)) {
+    const turns = /** @type {{ turns?: unknown }} */ (meeting.transcript).turns
+    if (Array.isArray(turns)) return turns
+  }
+  if (Array.isArray(meeting.transcript)) return meeting.transcript
+  if (Array.isArray(data.segments)) return data.segments
+  return []
 }
 
 /** @param {unknown[]} rows */

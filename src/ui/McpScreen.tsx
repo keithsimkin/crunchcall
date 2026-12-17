@@ -305,6 +305,9 @@ export function McpScreen() {
 
           <p className="mcp-note">
             Clients run <code>crunchcalld mcp --stdio</code>. That command reads the same notes database as this app.
+            Cloud meetings, including imports, are a separate server at{' '}
+            <code>https://annotated.click/mcp-hosted/message</code>. Create a signed token on the account page. Turning
+            this switch off does not change that hosted server.
           </p>
         </section>
 
