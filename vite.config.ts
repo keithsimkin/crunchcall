@@ -31,6 +31,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: () => `/functions/v1/billing/api/auth/magic-link`,
       },
+      '/api/meetings': {
+        target: 'https://nnanwekmhkxcwxrbhtld.supabase.co',
+        changeOrigin: true,
+        rewrite: (path) => `/functions/v1/meetings${path}`,
+      },
     },
   },
 })
