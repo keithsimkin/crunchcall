@@ -6,6 +6,8 @@ import { clearDeskStorage } from './lib/storage'
 import { setIndexedNotes } from './features/desk/notesIndex'
 import { demoForced, disableDemoSeed, enableDemoSeed, seedDemoData } from './features/desk/demoSeed'
 import { deleteMeeting, loadDesk, saveFolders } from './features/desk/store'
+import { deleteCloudMeeting } from './features/sync/api'
+import { uploadFinishedMeeting } from './features/sync/upload'
 import { isAppHash, isEmbedDemo } from './ui/appSurface'
 import { demoAsk, type MeetingRow, type ProjectAccent, type ProjectFolder } from './ui/fixtures'
 import { CalendarIcon, DownloadIcon, ExternalLinkIcon, FolderIcon, GearIcon, HomeIcon, LiveIcon, LogoMark, MicIcon, PlugIcon, ShortcutIcon } from './ui/icons'
@@ -18,6 +20,7 @@ import { BuyPage } from './ui/BuyPage'
 import { LegalPage } from './ui/LegalPage'
 import { LicensePrompt } from './ui/LicensePrompt'
 import { needsLicensePrompt, sitePage } from './ui/licenseGate'
+import { desktopAccessToken } from './ui/desktopSiteAuth'
 import { hasAuthCallback, routeSignedInUser } from './ui/siteAuth'
 import { SITE_URL, useLicense } from './ui/useLicense'
 import { useUpdates } from './ui/useUpdates'
@@ -522,6 +525,11 @@ export default function App() {
   }, [rows, setupOpen, marketing, settings.shortcuts])
 
   async function removeMeeting(id: string) {
+    const session = await desktopAccessToken()
+    if (session) {
+      const cloud = await deleteCloudMeeting(session.access_token, { clientId: id })
+      if (!cloud.ok) throw new Error(cloud.message)
+    }
     await deleteMeeting(id)
     setRows((current) => current.filter((item) => item.id !== id))
     setFolders((current) => current.map((folder) => ({ ...folder, meetingIds: folder.meetingIds.filter((item) => item !== id) })))
@@ -774,6 +782,9 @@ export default function App() {
             onStartCalendar={(event) => beginFromCalendar(event, event.instanceKey === due?.instanceKey)}
             onDismissCalendar={dismiss}
             onOpenCalendar={() => setView({ name: 'calendar' })}
+            saveToCloud={settings.saveToCloud}
+            onSaveToCloud={settings.setSaveToCloud}
+            onOpenCloudSettings={() => setSettingsOpen('cloud')}
           />
         ) : null}
         {view.name === 'live' ? (
@@ -803,6 +814,7 @@ export default function App() {
             }}
             onFinished={(id) => {
               void refreshDesk().then(() => setView({ name: 'notes', id }))
+              if (settings.saveToCloud) void uploadFinishedMeeting(id)
             }}
           />
         ) : null}
