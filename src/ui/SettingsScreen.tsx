@@ -46,6 +46,7 @@ import {
 } from './desktopSiteAuth'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
+import { AutoJoinSettings } from './AutoJoinSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -81,7 +82,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click. Upload a finished meeting, or send a Pro bot to Meet, Zoom, or Teams. Listening on this PC stays local.',
+    lede: 'Sign in, upload finished meetings, connect Google for auto-join, or send a Pro bot to Meet, Zoom, or Teams.',
   },
 }
 
@@ -1170,10 +1171,11 @@ function CloudPage() {
     return (
       <div className="page-stack">
         <Section label="Cloud library">
-          <Row title="Account" help="Open the Windows app to sign in, upload meetings, or send a Pro bot to a Meet, Zoom, or Teams link.">
+          <Row title="Account" help="Open the Windows app to sign in, upload meetings, connect Google for auto-join, or send a Pro bot to a Meet, Zoom, or Teams link.">
             <span className="pop-value">Desktop app</span>
           </Row>
         </Section>
+        <AutoJoinSettings />
       </div>
     )
   }
@@ -1271,6 +1273,7 @@ function CloudPage() {
           </div>
         </Row>
       </Section>
+      <AutoJoinSettings />
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>

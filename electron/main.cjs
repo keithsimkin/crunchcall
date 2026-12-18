@@ -6,7 +6,8 @@ const { execFile } = require('child_process')
 const sidecar = require('./sidecar.cjs')
 const { recordWebContents } = require('./frame-recorder.cjs')
 const { createCalendarAccounts, loadClientIds } = require('./calendar-accounts.cjs')
-const { createSiteAuth } = require('./site-auth.cjs')
+const { createSiteAuth, supabaseConfig } = require('./site-auth.cjs')
+const { readAutoJoinStatus, readBotPreferences, registerAutoJoin, saveBotPreference } = require('./calendar-auto-join.cjs')
 const updates = require('./updates.cjs')
 const license = require('./license.cjs')
 const seat = require('./license-seat.cjs')
@@ -737,6 +738,65 @@ ipcMain.handle('calendar:disconnect', (_event, provider) => {
 
 ipcMain.handle('calendar:cancel-sign-in', () => {
   accounts().cancel()
+})
+
+function autoJoinSession() {
+  const config = supabaseConfig(process.env)
+  return { config }
+}
+
+ipcMain.handle('calendar:auto-join-enable', async () => {
+  const cred = accounts().googleCredential()
+  if (!cred) return { ok: false, error: 'Connect Google Calendar first.' }
+  const { config } = autoJoinSession()
+  const token = await siteAccount().accessToken()
+  if (!token.ok) return { ok: false, error: 'Sign in to your annotated account first.' }
+  return registerAutoJoin({
+    env: process.env,
+    supabaseUrl: config.url,
+    anonKey: config.anonKey,
+    accessToken: token.access_token,
+    refreshToken: cred.refresh,
+    accountEmail: cred.account,
+  })
+})
+
+ipcMain.handle('calendar:auto-join-status', async () => {
+  const { config } = autoJoinSession()
+  const token = await siteAccount().accessToken()
+  if (!token.ok) return { ok: true, connected: false, accountEmail: null, connectionId: null }
+  return readAutoJoinStatus({
+    env: process.env,
+    supabaseUrl: config.url,
+    anonKey: config.anonKey,
+    accessToken: token.access_token,
+  })
+})
+
+ipcMain.handle('calendar:auto-join-preferences', async () => {
+  const { config } = autoJoinSession()
+  const token = await siteAccount().accessToken()
+  if (!token.ok) return { ok: true, preferences: {} }
+  return readBotPreferences({
+    env: process.env,
+    supabaseUrl: config.url,
+    anonKey: config.anonKey,
+    accessToken: token.access_token,
+  })
+})
+
+ipcMain.handle('calendar:auto-join-preference', async (_event, eventId, preference) => {
+  const { config } = autoJoinSession()
+  const token = await siteAccount().accessToken()
+  if (!token.ok) return { ok: false, error: 'Sign in to your annotated account first.' }
+  return saveBotPreference({
+    env: process.env,
+    supabaseUrl: config.url,
+    anonKey: config.anonKey,
+    accessToken: token.access_token,
+    eventId: String(eventId || ''),
+    preference: String(preference || ''),
+  })
 })
 
 ipcMain.handle('calendar:fetch', async (_event, url) => {

@@ -2878,6 +2878,19 @@ code {
   grid-template-columns: max-content minmax(0, 1fr) auto;
 }
 
+.cal-join {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-join-select {
+  width: auto;
+  min-width: 8.75rem;
+  min-height: 30px;
+  font-size: 12px;
+}
+
 .start-ask {
   display: flex;
   align-items: center;
