@@ -23,6 +23,12 @@ function json(body, status = 200) {
   })
 }
 
+function bearer(request) {
+  const header = request.headers.get('authorization') || ''
+  const match = /^Bearer\s+(\S+)/i.exec(header)
+  return match ? match[1] : ''
+}
+
 export function calendarBotPath(url) {
   const path = new URL(url).pathname.replace(/\/+$/, '') || '/'
   const match = path.match(/(?:^|\/)calendar-bot(?=\/|$)(.*)$/)
@@ -30,10 +36,9 @@ export function calendarBotPath(url) {
   return match[1] || '/'
 }
 
-function bearer(request) {
-  const header = request.headers.get('authorization') || ''
-  const match = /^Bearer\s+(\S+)/i.exec(header)
-  return match ? match[1] : ''
+function listUpcoming(connection, overrides) {
+  if (typeof overrides.listUpcoming === 'function') return overrides.listUpcoming(connection)
+  return listUpcomingGoogleEvents(connection, overrides)
 }
 
 function cronAllowed(request, env) {
@@ -187,7 +192,12 @@ function validEventId(value) {
 async function requireUser(request, store) {
   const token = bearer(request)
   if (!store.userFromToken) return { error: json({ ok: false, reason: 'unauthorized' }, 401) }
-  const user = await store.userFromToken(token)
+  let user
+  try {
+    user = await store.userFromToken(token)
+  } catch {
+    return { error: json({ ok: false, reason: 'unavailable' }, 503) }
+  }
   if (!user) return { error: json({ ok: false, reason: 'unauthorized' }, 401) }
   return { user }
 }
@@ -264,12 +274,65 @@ export async function handleCalendarBot(request, env, overrides = {}) {
   if (path === '/api/calendar-bot/upcoming' && request.method === 'GET') {
     const params = new URL(request.url).searchParams
     const connectionId = params.get('connectionId') || ''
-    if (!connectionId) return json({ ok: false, reason: 'invalid' }, 400)
-    const connection = await store.getConnection(connectionId)
-    if (!connection) return json({ ok: false, reason: 'unknown_connection' }, 404)
-    const listed = await listUpcomingGoogleEvents(connection, { ...overrides, env, nowMs })
-    if (!listed.ok) return json({ ok: false, reason: listed.reason || 'calendar_unavailable' }, 502)
-    return json({ ok: true, source: listed.source || 'google', events: listed.events })
+    const listOptions = { ...overrides, env, nowMs }
+    if (connectionId) {
+      const connection = await store.getConnection(connectionId)
+      if (!connection) return json({ ok: false, reason: 'unknown_connection' }, 404)
+      const listed = await listUpcoming(connection, listOptions)
+      if (!listed.ok) return json({ ok: false, reason: listed.reason || 'calendar_unavailable' }, 502)
+      return json({ ok: true, source: listed.source || 'google', events: listed.events })
+    }
+
+    if (!bearer(request)) return json({ ok: false, reason: 'invalid' }, 400)
+    const auth = await requireUser(request, store)
+    if (auth.error) return auth.error
+    const user = auth.user
+    let owned
+    try {
+      owned = store.connectionsForUser ? await store.connectionsForUser(user.id) : []
+    } catch {
+      return json({ ok: false, reason: 'unavailable' }, 503)
+    }
+    const events = []
+    const connections = []
+    for (const summary of owned) {
+      let connection
+      try {
+        connection = (await store.getConnection(summary.connection_id)) || summary
+      } catch {
+        return json({ ok: false, reason: 'unavailable' }, 503)
+      }
+      const listed = await listUpcoming(connection, listOptions)
+      if (!listed.ok) {
+        connections.push({
+          connectionId: connection.connection_id,
+          accountEmail: connection.account_email || '',
+          source: listed.source || '',
+          ok: false,
+          reason: listed.reason || 'calendar_unavailable',
+        })
+        continue
+      }
+      connections.push({
+        connectionId: connection.connection_id,
+        accountEmail: connection.account_email || '',
+        source: listed.source || 'google',
+        ok: true,
+      })
+      const normalized = (Array.isArray(listed.events) ? listed.events : [])
+        .map((row) => normalizeEvent(row))
+        .filter(Boolean)
+      for (const event of upcomingEvents(normalized, nowMs)) {
+        events.push({
+          ...event,
+          connectionId: connection.connection_id,
+          source: listed.source || 'google',
+        })
+      }
+    }
+    events.sort((left, right) => left.start - right.start)
+    log('upcoming', { ok: true, userId: user.id, connections: connections.length, events: events.length })
+    return json({ ok: true, events, connections })
   }
 
   if (path === '/api/calendar-bot/connect' && request.method === 'POST') {

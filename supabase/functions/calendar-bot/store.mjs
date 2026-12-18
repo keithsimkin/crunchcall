@@ -27,6 +27,23 @@ export function createSupabaseCalendarBot({ url, serviceKey, fetchImpl }) {
   }
 
   return {
+    async userFromToken(token) {
+      if (!token) return null
+      const response = await fetchFn(`${root}/auth/v1/user`, {
+        headers: { apikey: serviceKey, Authorization: `Bearer ${token}` },
+      })
+      // Reserve null for rejected credentials; propagate auth service outages.
+      if (response.status === 401 || response.status === 403) return null
+      if (!response.ok) {
+        const error = new Error('supabase')
+        error.reason = 'unavailable'
+        throw error
+      }
+      const user = await response.json().catch(() => null)
+      if (!user || typeof user.id !== 'string') return null
+      const email = typeof user.email === 'string' ? user.email : ''
+      return { id: user.id, email }
+    },
     async listEnabledConnections() {
       const rows = await rest('calendar_bot_connections?enabled=eq.true&select=connection_id,user_id,provider,account_email,refresh_token_stub')
       return Array.isArray(rows) ? rows : []
@@ -42,17 +59,6 @@ export function createSupabaseCalendarBot({ url, serviceKey, fetchImpl }) {
         `calendar_bot_join_policies?connection_id=eq.${encodeURIComponent(connectionId)}&select=kind,config&limit=1`,
       )
       return Array.isArray(rows) && rows[0] ? rows[0] : null
-    },
-    async userFromToken(token) {
-      if (!token) return null
-      const response = await fetchFn(`${root}/auth/v1/user`, {
-        headers: { apikey: serviceKey, Authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) return null
-      const user = await response.json().catch(() => null)
-      if (!user || typeof user.id !== 'string') return null
-      const email = typeof user.email === 'string' ? user.email : ''
-      return { id: user.id, email }
     },
     async connectionsForUser(userId) {
       const rows = await rest(
@@ -168,6 +174,7 @@ export function createMemoryCalendarBot(seed = {}) {
       return policies.get(connectionId) || null
     },
     async userFromToken(token) {
+      if (!token) return null
       return users.get(token) || null
     },
     async connectionsForUser(userId) {

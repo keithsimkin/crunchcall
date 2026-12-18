@@ -120,6 +120,72 @@ test('handleCalendarBot tick HTTP uses injectable scheduleBot and BOT_SCHEDULE_U
   expect(httpBodies).toEqual([])
 })
 
+test('upcoming without a connection id or session is invalid', async () => {
+  const response = await handleCalendarBot(
+    new Request('https://project.supabase.co/functions/v1/calendar-bot/api/calendar-bot/upcoming'),
+    {},
+    { store: createMemoryCalendarBot() },
+  )
+  expect(response.status).toBe(400)
+  const payload = await response.json()
+  expect(payload.reason).toBe('invalid')
+})
+
+test('signed-in upcoming lists that user only and normalizes events', async () => {
+  const other = '00000000-0000-4000-8000-000000000002'
+  const store = createMemoryCalendarBot({
+    users: { token: { id: 'user-1', email: 'you@annotated.click' } },
+    connections: {
+      [CONNECTION]: {
+        connection_id: CONNECTION,
+        user_id: 'user-1',
+        account_email: 'you@annotated.click',
+        refresh_token_stub: 'stub:desktop',
+        enabled: true,
+      },
+      [other]: {
+        connection_id: other,
+        user_id: 'user-2',
+        account_email: 'other@annotated.click',
+        refresh_token_stub: 'stub:desktop',
+        enabled: true,
+      },
+    },
+  })
+  const response = await handleCalendarBot(
+    new Request('https://project.supabase.co/functions/v1/calendar-bot/api/calendar-bot/upcoming', {
+      headers: { authorization: 'Bearer token' },
+    }),
+    {},
+    {
+      store,
+      now: () => Math.floor(NOW / 1000),
+      listUpcoming: async (connection) => {
+        if (connection.connection_id !== CONNECTION) return { ok: true, source: 'google', events: [] }
+        return {
+          ok: true,
+          source: 'google',
+          events: [
+            event(),
+            event({ id: 'evt-old', start: '2026-12-01T18:00:00.000Z', end: '2026-12-01T19:00:00.000Z' }),
+          ],
+        }
+      },
+    },
+  )
+  expect(response.status).toBe(200)
+  const payload = await response.json()
+  expect(payload.ok).toBe(true)
+  expect(payload.connections).toEqual([
+    { connectionId: CONNECTION, accountEmail: 'you@annotated.click', source: 'google', ok: true },
+  ])
+  expect(payload.events).toHaveLength(1)
+  expect(payload.events[0].id).toBe('evt-1')
+  expect(payload.events[0].meetingUrl).toBe('https://meet.google.com/abc-defg-hij')
+  expect(payload.events[0].connectionId).toBe(CONNECTION)
+  expect(payload.events[0].start).toBe(NOW + 60_000)
+})
+
 test('events outside the two minute lead window are not scheduled', async () => {
   const calls = []
   const report = await processConnectionTick({

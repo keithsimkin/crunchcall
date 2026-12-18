@@ -93,6 +93,10 @@ A fixture an hour away is reported as `before_lead` and is not sent to the bot. 
 
 `GET /api/calendar-bot/upcoming?connectionId=<uuid>` returns `{ "events": [], "source": "stub" }` while `refresh_token_stub` is empty or starts with `stub:`. A real refresh token returns `{ "source": "google", "events": [...] }` after a token refresh. Missing client secret returns `google_unconfigured`. `invalid_grant` returns `google_reauth`.
 
+`GET /api/calendar-bot/upcoming` with `Authorization: Bearer <supabase user jwt>` and no `connectionId` lists that user's enabled connections and the upcoming events on each (normalized, next 48 hours). No bearer and no `connectionId` returns `400 invalid`. A rejected bearer returns `401 unauthorized`; an auth service outage returns `503 unavailable`.
+
+Netlify proxies `/api/calendar-bot` and `/api/calendar-bot/*` to this function.
+
 ### Connect and preferences
 
 The desktop app calls these with the signed-in user's access token. Responses never include the refresh token.
