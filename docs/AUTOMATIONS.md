@@ -40,7 +40,7 @@ Rules live in `automation_rules.rule`. Version `1`:
 
 - **trigger**: `meeting.ready` (alias `meeting_ready`) or `action_item.created` (alias `action_item_created`).
 - **conditions** (optional): `match` is `all` (default) or `any`. Fields: `title`, `summary`, `has_action_items`, `project_id`, `tag`. Ops: `eq`, `neq`, `contains`, `not_contains`, `exists`, `not_exists`.
-- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`, `salesforce`, `attio`, `gmail`, `outlook`, `asana`, `monday`, `zoho`, `folk`, `intercom`, `plain`, `posthog`, `ashby`. `integrationId` is optional; otherwise the first integration for that connector is used.
+- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`, `zapier`, `make`, `salesforce`, `attio`, `gmail`, `outlook`, `asana`, `monday`, `zoho`, `folk`, `intercom`, `plain`, `posthog`, `ashby`. `integrationId` is optional; otherwise the first integration for that connector is used.
 
 `GET /functions/v1/automations/api/rules/schema` returns the JSON Schema. `automationRuleSchema()` is in `supabase/functions/automations/rules.mjs`.
 
@@ -106,6 +106,10 @@ Each connector posts the meeting title, summary, takeaways, and action items. Mi
 | `posthog` | project API key; `host` optional; `distinctId` optional | `POST {host}/i/v0/e/` with event `meeting_ready` and summary properties. Blank host uses `https://us.i.posthog.com`. `us.posthog.com` and `app.posthog.com` map there; `eu.posthog.com` maps to `https://eu.i.posthog.com`. Other hosts use the same public-https checks as webhooks, including DNS when the worker can resolve it. |
 | `ashby` | API key; `email` optional | `candidate.search` by email, then `candidate.createNote`. Skips when nothing matches. A match that has `applicationIds` is still a candidate note, which is how Ashby attaches notes to that application. |
 | `webhook` | `config.webhookUrl`, `options.url`, or an encrypted URL | `POST` JSON `{ event, meeting, actionItem? }`. `event` is `meeting.summary` or `action_item.created`. |
+| `zapier` | same URL fields | Same meeting object with `event: "meeting.ready"`. See [`docs/ZAPIER.md`](ZAPIER.md). |
+| `make` | same URL fields | Same `meeting.ready` JSON as Zapier. See [`docs/MAKE.md`](MAKE.md). |
+
+When `options.signingSecret`, `config.signingSecret`, or a `signingSecret` field inside the encrypted credential JSON is set, the POST includes `X-Annotated-Signature: t=<unix seconds>,v1=<hex>`. `v1` is HMAC-SHA256 of `<unix seconds>.<raw body>`. `GET /api/integrations` omits `signingSecret`. `POST /api/hooks/subscribe` creates a `zapier` or `make` row plus a matching rule and returns the secret once. Sample: `GET /api/hooks/sample`.
 
 Webhook targets must be `https` on port 443, with no userinfo. Literal private, loopback, link-local, and metadata addresses are rejected, including `169.254.169.254`, `localhost`, and `*.internal`. When the worker resolves DNS, a name that points at a private address is rejected too. Redirects are not followed. The check does not pin the TCP connection to the resolved address.
 

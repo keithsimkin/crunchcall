@@ -3,6 +3,8 @@ import * as notion from './notion.mjs'
 import * as linear from './linear.mjs'
 import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
+import * as zapier from './zapier.mjs'
+import * as make from './make.mjs'
 import * as salesforce from './salesforce.mjs'
 import * as attio from './attio.mjs'
 import * as gmail from './gmail.mjs'
@@ -23,6 +25,8 @@ const MAP = {
   linear,
   hubspot,
   webhook,
+  zapier,
+  make,
   salesforce,
   attio,
   gmail,

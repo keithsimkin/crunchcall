@@ -1,0 +1,50 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "annotated",
+  "title": "annotated",
+  "description": "Search meetings, copy the last summary, and ask your notes.",
+  "icon": "icon.png",
+  "author": "annotated",
+  "categories": ["Productivity"],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "search-meetings",
+      "title": "Search Meetings",
+      "description": "Search annotated meetings",
+      "mode": "view"
+    },
+    {
+      "name": "copy-last-summary",
+      "title": "Copy Last Summary",
+      "description": "Copy the summary of the most recent meeting",
+      "mode": "no-view"
+    },
+    {
+      "name": "open-ask",
+      "title": "Ask annotated",
+      "description": "Ask a question about your meetings",
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "apiBase",
+      "type": "textfield",
+      "required": true,
+      "title": "API base URL",
+      "default": "https://annotated.click",
+      "description": "Hosted API origin. On-PC notes use the local MCP server instead of this extension."
+    },
+    {
+      "name": "token",
+      "type": "password",
+      "required": true,
+      "title": "Access token",
+      "description": "Supabase user access token (ANNOTATED_TOKEN)"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.88.0"
+  }
+}

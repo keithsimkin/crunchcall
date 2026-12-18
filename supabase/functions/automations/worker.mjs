@@ -1,4 +1,5 @@
 import { runActions } from './connectors/index.mjs'
+import { handleHookApi } from './hooks.mjs'
 import { handleIntegrationApi } from './integrations-api.mjs'
 import { canonicalTrigger, automationRuleSchema, matchesConditions, matchesTrigger, validateRuleBody } from './rules.mjs'
 import { resolvePublicHost } from './ssrf.mjs'
@@ -289,6 +290,21 @@ export function createSupabaseAutomations({ url, serviceKey, userToken, fetchImp
       })
       return { ok: true }
     },
+    async insertIntegration(userId, input) {
+      const created = await rest('integrations', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          user_id: userId,
+          provider: input.provider,
+          label: typeof input.label === 'string' ? input.label : input.provider,
+          config: input.config && typeof input.config === 'object' ? input.config : {},
+          credentials_encrypted: input.credentialsEncrypted || null,
+        }),
+      })
+      const row = Array.isArray(created) ? created[0] : created
+      return row ? mapIntegrationRow(row) : null
+    },
     async insertRun(userId, payload) {
       const rows = await rest(
         'automation_runs',
@@ -395,6 +411,21 @@ export function createMemoryAutomations(seed = {}) {
       integrations.delete(id)
       return { ok: true }
     },
+    async insertIntegration(userId, input) {
+      const id = `int_${integrationSeq++}`
+      const saved = {
+        id,
+        userId,
+        provider: input.provider,
+        label: typeof input.label === 'string' ? input.label : input.provider,
+        config: input.config && typeof input.config === 'object' ? { ...input.config } : {},
+        credentialsEncrypted: input.credentialsEncrypted || null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+      integrations.set(id, saved)
+      return saved
+    },
     async insertRun(userId, payload) {
       const row = { id: `run_${runs.length + 1}`, userId, ...payload }
       runs.push(row)
@@ -450,6 +481,9 @@ export async function handleAutomations(request, env, overrides = {}) {
     log,
   })
   if (integrationResponse) return integrationResponse
+
+  const hookResponse = await handleHookApi(request, path, { store, token, json, readJson, log })
+  if (hookResponse) return hookResponse
 
   if (path === '/api/rules/schema' && request.method === 'GET') {
     return json({ ok: true, schema: automationRuleSchema() })

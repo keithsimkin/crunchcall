@@ -29,9 +29,10 @@ export function summaryText(meeting) {
 }
 
 export function webhookPayload(meeting, event) {
-  const created = event === 'action_item.created'
+  const name =
+    event === 'action_item.created' ? 'action_item.created' : event === 'meeting.ready' ? 'meeting.ready' : 'meeting.summary'
   const body = {
-    event: created ? 'action_item.created' : 'meeting.summary',
+    event: name,
     meeting: {
       id: meeting.id,
       title: meeting.title,

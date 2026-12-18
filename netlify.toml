@@ -181,6 +181,18 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/api/hooks"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/hooks"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/hooks/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/hooks/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/buy"
 to = "/index.html"
 status = 200

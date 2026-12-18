@@ -4,7 +4,7 @@ import { encryptSecret, tokenKey } from './secrets.mjs'
 import { inspectWebhookUrl } from './ssrf.mjs'
 
 const API_KEY_PROVIDERS = ['folk', 'intercom', 'plain', 'posthog', 'ashby']
-const PROVIDERS = new Set([...OAUTH_PROVIDERS, 'webhook', ...API_KEY_PROVIDERS])
+const PROVIDERS = new Set([...OAUTH_PROVIDERS, 'webhook', 'zapier', 'make', ...API_KEY_PROVIDERS])
 const OAUTH_NAMES = [...OAUTH_PROVIDERS].join('|')
 
 function cleanLine(value, max) {
@@ -20,6 +20,7 @@ export function cleanConfig(config) {
   if ('titleProperty' in source) out.titleProperty = cleanLine(source.titleProperty, 80)
   if ('email' in source) out.email = cleanLine(source.email, 200)
   if ('webhookUrl' in source) out.webhookUrl = cleanLine(source.webhookUrl, 2000)
+  if ('signingSecret' in source) out.signingSecret = cleanLine(source.signingSecret, 200)
   if ('host' in source) out.host = cleanLine(source.host, 200)
   if ('distinctId' in source) out.distinctId = cleanLine(source.distinctId, 200)
   if ('adminId' in source) out.adminId = cleanLine(source.adminId, 40)
@@ -42,11 +43,13 @@ export function cleanConfig(config) {
 }
 
 export function publicIntegration(row) {
+  const config = row.config && typeof row.config === 'object' ? { ...row.config } : {}
+  delete config.signingSecret
   return {
     id: row.id,
     provider: row.provider,
     label: row.label || '',
-    config: row.config && typeof row.config === 'object' ? row.config : {},
+    config,
     hasCredentials: Boolean(row.credentialsEncrypted && String(row.credentialsEncrypted).trim()),
     createdAt: row.createdAt || row.created_at || null,
     updatedAt: row.updatedAt || row.updated_at || null,
@@ -113,7 +116,7 @@ async function saveIntegration(store, userId, provider, body, env) {
   let token = typeof body.token === 'string' ? body.token.trim() : ''
   if (token) {
     if (token.length > 8000) return { error: 'token', status: 400 }
-    if (provider === 'webhook') {
+    if (provider === 'webhook' || provider === 'zapier' || provider === 'make') {
       const verdict = inspectWebhookUrl(token)
       if (!verdict.ok) return { error: verdict.reason, status: 400 }
       token = verdict.url

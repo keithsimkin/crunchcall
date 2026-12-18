@@ -182,7 +182,7 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 - Desktop: optional recording of display alongside WASAPI (already directionally in Circleback FAQ); feed same vision path when cloud sync is on.
 - Importers: Fathom, Fireflies, Granola, Read AI (export ZIP/JSON/markdown) → `source=import` meetings. JSON, ZIP, and notes markdown land through `POST /api/imports/:provider` (see [`IMPORTS.md`](./IMPORTS.md)).
 - Hosted MCP: signed session or OAuth authorization code so Claude/ChatGPT can read those cloud meetings (`/mcp-hosted`). Local stdio MCP stays the on-PC path.
-- Public API + CLI for power users (Circleback parity checkbox).
+- Public API + CLI for power users (Circleback parity checkbox). See [`docs/PUBLIC_API.md`](PUBLIC_API.md), [`docs/CLI.md`](CLI.md), [`docs/ZAPIER.md`](ZAPIER.md), and [`docs/MAKE.md`](MAKE.md).
 
 **Exit:** Imported history searchable; at least one screen artifact cited in a note.
 

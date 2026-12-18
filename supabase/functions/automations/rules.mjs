@@ -4,6 +4,8 @@ const CONNECTORS = new Set([
   'linear',
   'hubspot',
   'webhook',
+  'zapier',
+  'make',
   'salesforce',
   'attio',
   'gmail',

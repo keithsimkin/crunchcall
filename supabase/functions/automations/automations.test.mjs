@@ -14,7 +14,10 @@ import { sendSummary as salesforceSend } from './connectors/salesforce.mjs'
 import { sendSummary as plainSend } from './connectors/plain.mjs'
 import { sendSummary as posthogSend } from './connectors/posthog.mjs'
 import { sendSummary as slackSend } from './connectors/slack.mjs'
+import { sendSummary as makeSend } from './connectors/make.mjs'
 import { sendSummary as webhookSend } from './connectors/webhook.mjs'
+import { sendSummary as zapierSend } from './connectors/zapier.mjs'
+import { signatureHeader } from './sign.mjs'
 import { sendSummary as zohoSend } from './connectors/zoho.mjs'
 import { encryptSecret, openCredentials } from './secrets.mjs'
 import { assertWebhookDestination, inspectWebhookUrl } from './ssrf.mjs'
@@ -872,4 +875,134 @@ test('encryptSecret round-trips and does not echo the plaintext', async () => {
   expect(sealed).not.toContain('xoxb-secret')
   expect(await openCredentials(sealed, tokenEnv)).toBe('xoxb-secret')
   expect(await openCredentials(sealed, { AUTOMATIONS_TOKEN_KEY: 'other' })).toBe('')
+})
+
+test('webhook signs the raw body when a signing secret is set', async () => {
+  const calls = []
+  const result = await webhookSend(
+    meeting,
+    {
+      id: 'int_1',
+      provider: 'webhook',
+      config: { webhookUrl: 'https://hooks.example/post', signingSecret: 'topsecret' },
+      credentialsEncrypted: null,
+    },
+    {},
+    {
+      fetchImpl: async (url, init) => {
+        calls.push(init)
+        return new Response('ok', { status: 200 })
+      },
+      now: 1730000000000,
+    },
+  )
+  expect(result.status).toBe('ok')
+  expect(JSON.parse(calls[0].body).event).toBe('meeting.summary')
+  expect(calls[0].headers['x-annotated-signature']).toBe(
+    `t=1730000000,v1=${(await signatureHeader('topsecret', calls[0].body, 1730000000000)).split('v1=')[1]}`,
+  )
+})
+
+test('zapier and make post meeting.ready', async () => {
+  const calls = []
+  const fetchImpl = async (_url, init) => {
+    calls.push(init.headers['x-annotated-source'])
+    return new Response('ok', { status: 200 })
+  }
+  const integration = {
+    id: 'int_z',
+    provider: 'zapier',
+    config: { webhookUrl: 'https://hooks.zapier.com/hooks/catch/1/abc' },
+    credentialsEncrypted: null,
+  }
+  expect((await zapierSend(meeting, integration, {}, { fetchImpl })).status).toBe('ok')
+  expect(
+    (
+      await makeSend(
+        meeting,
+        { ...integration, provider: 'make', config: { webhookUrl: 'https://hook.eu1.make.com/abc' } },
+        {},
+        { fetchImpl },
+      )
+    ).status,
+  ).toBe('ok')
+  expect(calls).toEqual(['zapier', 'make'])
+})
+
+test('REST hook subscribe stores a signed target and hides the secret on list', async () => {
+  const store = createMemoryAutomations()
+  const subscribed = await handleAutomations(
+    new Request('https://annotated.click/api/hooks/subscribe', {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ hookUrl: 'https://hooks.zapier.com/hooks/catch/1/abc', event: 'meeting.ready' }),
+    }),
+    {},
+    { store },
+  )
+  expect(subscribed.status).toBe(201)
+  const subscription = await subscribed.json()
+  expect(subscription.signingSecret.startsWith('whsec_')).toBe(true)
+
+  const listed = await handleAutomations(
+    new Request('https://annotated.click/api/integrations', { headers: { authorization: 'Bearer user-token' } }),
+    {},
+    { store },
+  )
+  const integrations = await listed.json()
+  expect(integrations.integrations[0].config.webhookUrl).toBe('https://hooks.zapier.com/hooks/catch/1/abc')
+  expect(integrations.integrations[0].config.signingSecret).toBeUndefined()
+
+  const calls = []
+  const ran = await handleAutomations(
+    new Request('https://example.supabase.co/functions/v1/automations/api/automations/run', {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ meetingId: 'mtg_1', meeting }),
+    }),
+    {},
+    {
+      store,
+      fetchImpl: async (url, init) => {
+        calls.push({ url, headers: init.headers, body: init.body })
+        return new Response('ok', { status: 200 })
+      },
+    },
+  )
+  expect((await ran.json()).ok).toBe(true)
+  expect(calls[0].url).toBe('https://hooks.zapier.com/hooks/catch/1/abc')
+  expect(calls[0].headers['x-annotated-source']).toBe('zapier')
+  expect(JSON.parse(calls[0].body).event).toBe('meeting.ready')
+  expect(calls[0].headers['x-annotated-signature']).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/)
+
+  const sample = await handleAutomations(new Request('https://annotated.click/api/hooks/sample?zapier=1'), {}, { store })
+  const samples = await sample.json()
+  expect(samples[0].event).toBe('meeting.ready')
+  expect(samples[0].meeting.title).toBe('Q4 planning sync')
+
+  const removed = await handleAutomations(
+    new Request(`https://annotated.click/api/hooks/subscribe/${subscription.id}`, {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer user-token' },
+    }),
+    {},
+    { store },
+  )
+  expect((await removed.json()).ok).toBe(true)
+  expect(await store.listIntegrations('user_1')).toHaveLength(0)
+})
+
+test('subscribe rejects a non-https hook target', async () => {
+  const store = createMemoryAutomations()
+  const response = await handleAutomations(
+    new Request('https://annotated.click/api/hooks/subscribe', {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ targetUrl: 'http://hooks.zapier.com/hooks/catch/1/abc' }),
+    }),
+    {},
+    { store },
+  )
+  expect(response.status).toBe(400)
+  expect((await response.json()).reason).toBe('invalid_url')
 })
