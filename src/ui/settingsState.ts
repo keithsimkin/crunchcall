@@ -57,7 +57,7 @@ export const settingsItems: { id: SettingsSection; label: string; hint: string; 
     label: 'Cloud',
     hint: 'Account, upload, bot, automations',
     icon: ExportIcon,
-    find: 'cloud sync account sign in magic link upload meeting annotated.click supabase automations slack notion linear hubspot webhook rule channel database bot recall meet zoom teams schedule',
+    find: 'cloud sync account sign in magic link upload meeting library save to cloud annotated.click supabase calendar auto-join automations slack notion linear hubspot webhook salesforce attio gmail outlook asana monday zoho folk intercom plain posthog ashby rule channel database api key bot google recall meet zoom teams schedule',
   },
 ]
 
@@ -120,6 +120,7 @@ type StoredSettings = {
   shortcuts: ShortcutBindings
   dictateMode: DictateMode
   launchAtLogin: boolean
+  saveToCloud: boolean
 }
 
 export type OverlayPosition = 'center' | 'top-right' | 'top-left' | 'bottom-center'
@@ -195,6 +196,7 @@ function loadSettings(): StoredSettings {
     shortcuts: defaultShortcutBindings,
     dictateMode: defaultDictateMode(),
     launchAtLogin: false,
+    saveToCloud: false,
   }
   try {
     const raw = localStorage.getItem(storageKey)
@@ -217,6 +219,7 @@ function loadSettings(): StoredSettings {
       shortcuts: readShortcutBindings(parsed.shortcuts),
       dictateMode: readDictateMode(parsed.dictateMode),
       launchAtLogin: typeof parsed.launchAtLogin === 'boolean' ? parsed.launchAtLogin : false,
+      saveToCloud: parsed.saveToCloud === true,
     }
   } catch {
     return fallback
@@ -242,6 +245,7 @@ export function useSettingsState() {
   const [shortcuts, setShortcutsState] = useState<ShortcutBindings>(initial.shortcuts)
   const [dictateMode, setDictateMode] = useState<DictateMode>(initial.dictateMode)
   const [launchAtLogin, setLaunchAtLogin] = useState(initial.launchAtLogin)
+  const [saveToCloud, setSaveToCloud] = useState(initial.saveToCloud)
 
   function setOverlayOpacity(next: number) {
     setOverlayOpacityState(clampOverlayOpacity(next))
@@ -276,6 +280,7 @@ export function useSettingsState() {
       shortcuts,
       dictateMode,
       launchAtLogin,
+      saveToCloud,
     }
     localStorage.setItem(storageKey, JSON.stringify(payload))
   }, [
@@ -293,6 +298,7 @@ export function useSettingsState() {
     shortcuts,
     dictateMode,
     launchAtLogin,
+    saveToCloud,
   ])
 
   useEffect(() => {
@@ -436,6 +442,7 @@ export function useSettingsState() {
     setShortcutsState({ ...defaultShortcutBindings })
     setDictateMode(defaultDictateMode())
     setLaunchAtLogin(false)
+    setSaveToCloud(false)
     setKeys({})
     setEngineError(null)
   }
@@ -470,6 +477,8 @@ export function useSettingsState() {
     setDictateMode,
     launchAtLogin,
     setLaunchAtLogin,
+    saveToCloud,
+    setSaveToCloud,
     theme: preference,
     setTheme: setPreference as (next: ThemePreference) => void,
     resolvedTheme: resolved,

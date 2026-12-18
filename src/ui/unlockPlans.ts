@@ -43,7 +43,7 @@ export const PRO_PLANS: UnlockPlanCard[] = [
     name: 'Pro',
     price: 'TBD',
     cadence: 'per month',
-    blurb: 'Cloud sync and meeting bot features (subscription; desktop Unlock still optional).',
+    blurb: 'Full annotated subscription: coaching, sync, meeting bot, and automations.',
     envVar: 'DODO_PRO_MONTHLY_PRODUCT_ID',
   },
   {
@@ -56,7 +56,7 @@ export const PRO_PLANS: UnlockPlanCard[] = [
   },
 ]
 
-export type PricingTierId = 'local' | 'pro' | 'unlock'
+export type PricingTierId = 'pro_monthly' | 'pro_annual'
 
 export type PricingTier = {
   id: PricingTierId
@@ -73,68 +73,51 @@ export type PricingTier = {
 
 export const PRICING_TIERS: PricingTier[] = [
   {
-    id: 'local',
-    name: 'Local',
-    price: 'Free',
-    cadence: 'on this PC',
-    blurb: 'Privacy path: notes on this PC, no account, no meeting bot.',
-    cta: 'Open the app',
-    featured: false,
-    items: [
-      'Capture on this PC, with no guest in the meeting',
-      'On-device transcription',
-      'Local summaries and action items',
-      'Ask across notes on this PC',
-      'Searchable local history',
-      'No account required',
-    ],
-  },
-  {
-    id: 'pro',
+    id: 'pro_monthly',
     name: 'Pro',
     price: 'Subscription',
-    cadence: 'monthly or annual',
-    blurb: 'Cloud sync, meeting bot, automations, and Ask across your account — beside Local or Unlock.',
+    cadence: 'per month',
+    blurb: 'Meeting notes, live coaching, sync, bot, and automations — one subscription.',
     cta: 'Start Pro',
-    featured: false,
+    featured: true,
+    recommend: 'Start here',
     checkoutPlan: 'pro_monthly',
     items: [
-      'Signed-in account and synced meeting library',
-      'Optional cloud bot for Zoom, Meet, Teams, and Webex',
-      'Calendar auto-join and meeting imports',
+      'Live coaching overlay mid-call',
+      'Desktop capture plus optional cloud bot',
+      'Synced meeting library across devices',
+      'Ask across your notes and calendar',
       'Automations into Slack, Notion, Linear, and HubSpot',
-      'Hosted MCP plus mobile access as it ships',
+      'Calendar auto-join, imports, and hosted MCP',
     ],
   },
   {
-    id: 'unlock',
-    name: 'Unlock',
-    price: 'From $35',
-    cadence: 'one time',
-    blurb: 'The full notepad on this PC, including coaching while the call is still open.',
-    cta: 'Buy Unlock',
-    featured: true,
-    recommend: 'Recommended if the calls are the job',
-    checkoutPlan: 'unlock1',
+    id: 'pro_annual',
+    name: 'Pro Annual',
+    price: 'Subscription',
+    cadence: 'per year',
+    blurb: 'Same Pro product billed yearly when annual checkout is configured.',
+    cta: 'Start annual',
+    featured: false,
+    checkoutPlan: 'pro_annual',
     items: [
-      'Everything in Local',
-      'Live coaching overlay',
-      'Screen-share-safe cues',
-      'Markdown export of the notes',
-      'One-time payment · 1, 2, or 3 PC SKUs',
+      'Everything in Pro',
+      'One yearly renewal',
+      'Same coaching, bot, sync, and automations',
     ],
   },
 ]
 
 export function normalizeCheckoutPlan(raw: string | null | undefined): CheckoutPlanId {
   const id = (raw || '').trim().toLowerCase()
-  if (id === 'pro') return 'pro_monthly'
+  if (id === 'pro' || id === 'pro_monthly') return 'pro_monthly'
+  if (id === 'pro_annual') return 'pro_annual'
   if (id === 'unlock') return 'unlock1'
-  if (id === 'unlock2' || id === 'unlock3' || id === 'pro_annual' || id === 'pro_monthly') return id
-  return 'unlock1'
+  if (id === 'unlock1' || id === 'unlock2' || id === 'unlock3') return id
+  return 'pro_monthly'
 }
 
-export function buyUrl(plan: CheckoutPlanId = 'unlock1'): string {
+export function buyUrl(plan: CheckoutPlanId = 'pro_monthly'): string {
   const params = new URLSearchParams({ plan })
   return `https://annotated.click/buy?${params.toString()}`
 }

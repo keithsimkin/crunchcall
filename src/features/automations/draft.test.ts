@@ -48,3 +48,71 @@ test('formFromRemote reads the saved post-meeting rule', () => {
 test('buildRule rejects an empty destination list', () => {
   expect(buildRule(emptyForm(), {}).ok).toBe(false)
 })
+
+test('buildRule adds CRM and work destinations that are turned on', () => {
+  const built = buildRule(
+    {
+      ...emptyForm(),
+      logSalesforce: true,
+      salesforceEmail: 'ada@example.com',
+      saveGmail: true,
+      asanaProjectId: '1234567890',
+      mondayBoardId: 'https://acme.monday.com/boards/42',
+      mondayGroupId: 'topics',
+      logZoho: true,
+      logAttio: true,
+      saveOutlook: true,
+      outlookTo: 'ada@example.com',
+    },
+    { salesforce: 'int-sf', gmail: 'int-gmail' },
+  )
+  expect(built.ok).toBe(true)
+  if (!built.ok) return
+  expect(built.rule.actions.map((action) => action.connector)).toEqual([
+    'salesforce',
+    'attio',
+    'gmail',
+    'outlook',
+    'asana',
+    'monday',
+    'zoho',
+  ])
+  expect(built.rule.actions[0]).toEqual({
+    connector: 'salesforce',
+    integrationId: 'int-sf',
+    options: { email: 'ada@example.com' },
+  })
+  expect(built.rule.actions[4].options).toEqual({ projectId: '1234567890' })
+  expect(built.rule.actions[5].options).toEqual({ boardId: 'https://acme.monday.com/boards/42', groupId: 'topics' })
+})
+
+test('buildRule includes support and ops connectors when they are enabled', () => {
+  const built = buildRule(
+    {
+      ...emptyForm(),
+      logFolk: true,
+      folkEmail: 'ada@example.com',
+      logIntercom: true,
+      intercomRegion: 'eu',
+      logPlain: true,
+      logPosthog: true,
+      posthogHost: 'https://eu.i.posthog.com',
+      logAshby: true,
+    },
+    { folk: 'int-folk', posthog: 'int-posthog' },
+  )
+  expect(built.ok).toBe(true)
+  if (!built.ok) return
+  expect(built.rule.actions.map((action) => action.connector)).toEqual(['folk', 'intercom', 'plain', 'posthog', 'ashby'])
+  expect(built.rule.actions[0]).toEqual({
+    connector: 'folk',
+    integrationId: 'int-folk',
+    options: { email: 'ada@example.com' },
+  })
+  expect(built.rule.actions[1].options).toEqual({ region: 'eu' })
+  expect(built.rule.actions[3]).toEqual({
+    connector: 'posthog',
+    integrationId: 'int-posthog',
+    options: { host: 'https://eu.i.posthog.com' },
+  })
+})

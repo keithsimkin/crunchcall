@@ -92,6 +92,17 @@ export function parseAccessToken(plain) {
   return text
 }
 
+export function parseCredentialRecord(plain) {
+  const text = String(plain || '').trim()
+  if (!text.startsWith('{')) return {}
+  try {
+    const value = JSON.parse(text)
+    return value && typeof value === 'object' ? value : {}
+  } catch {
+    return {}
+  }
+}
+
 export async function signState(payload, secret) {
   const body = bytesToB64url(new TextEncoder().encode(JSON.stringify(payload)))
   const key = await hmacKey(secret)

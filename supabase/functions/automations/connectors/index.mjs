@@ -5,6 +5,18 @@ import * as hubspot from './hubspot.mjs'
 import * as webhook from './webhook.mjs'
 import * as zapier from './zapier.mjs'
 import * as make from './make.mjs'
+import * as salesforce from './salesforce.mjs'
+import * as attio from './attio.mjs'
+import * as gmail from './gmail.mjs'
+import * as outlook from './outlook.mjs'
+import * as asana from './asana.mjs'
+import * as monday from './monday.mjs'
+import * as zoho from './zoho.mjs'
+import * as folk from './folk.mjs'
+import * as intercom from './intercom.mjs'
+import * as plain from './plain.mjs'
+import * as posthog from './posthog.mjs'
+import * as ashby from './ashby.mjs'
 import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
@@ -15,6 +27,18 @@ const MAP = {
   webhook,
   zapier,
   make,
+  salesforce,
+  attio,
+  gmail,
+  outlook,
+  asana,
+  monday,
+  zoho,
+  folk,
+  intercom,
+  plain,
+  posthog,
+  ashby,
 }
 
 export function getConnector(name) {

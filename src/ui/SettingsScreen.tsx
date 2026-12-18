@@ -44,8 +44,10 @@ import {
   readSiteAuthStatus,
   signOutDesktopSite,
 } from './desktopSiteAuth'
+import { DeskImportSection } from './ImportAccess'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
+import { AutoJoinSettings } from './AutoJoinSettings'
 import { AutomationSettings } from './AutomationSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
@@ -82,7 +84,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click. Upload a finished meeting, send a Pro bot to Meet, Zoom, or Teams, or post notes through automations. Listening on this PC stays local.',
+    lede: 'Sign in with the same email as annotated.click. Upload finished meetings to your cloud library, connect Google for auto-join, send a Pro bot to Meet, Zoom, or Teams, or post notes through automations. Listening on this PC stays local.',
   },
 }
 
@@ -275,7 +277,7 @@ export function SettingsDialog({
               />
             ) : null}
             {section === 'license' ? <LicensePage license={license} /> : null}
-            {section === 'cloud' ? <CloudPage /> : null}
+            {section === 'cloud' ? <CloudPage settings={settings} /> : null}
           </div>
         </div>
       </div>
@@ -1058,7 +1060,7 @@ function installerLabel(status: LicenseDesk['status'], desktop: boolean) {
   return 'Unknown'
 }
 
-function CloudPage() {
+function CloudPage({ settings }: { settings: SettingsHandlers }) {
   const desktop = desktopSiteAuthAvailable()
   const [auth, setAuth] = useState<SiteAuthStatus | null>(null)
   const [email, setEmail] = useState('')
@@ -1119,7 +1121,7 @@ function CloudPage() {
     setMessage('')
     try {
       const token = await desktopAccessToken()
-      if (!token?.ok) {
+      if (!token) {
         setError('Sign in to your annotated account first.')
         return
       }
@@ -1128,7 +1130,7 @@ function CloudPage() {
         setError('No finished meeting on this PC yet.')
         return
       }
-      const payload = buildMeetingSyncPayload(bundle.meeting, bundle.notes, bundle.utterances)
+      const payload = buildMeetingSyncPayload(bundle.meeting, bundle.notes, bundle.utterances, bundle.actions)
       const result = await uploadMeetingSync(token.access_token, payload)
       if (!result.ok) {
         setError(result.message)
@@ -1151,7 +1153,7 @@ function CloudPage() {
     setMessage('')
     try {
       const token = await desktopAccessToken()
-      if (!token?.ok) {
+      if (!token) {
         setError('Sign in to your annotated account first.')
         return
       }
@@ -1171,10 +1173,16 @@ function CloudPage() {
     return (
       <div className="page-stack">
         <Section label="Cloud library">
-          <Row title="Account" help="Open the Windows app to sign in, upload meetings, or send a Pro bot to a Meet, Zoom, or Teams link.">
+          <Row title="Account" help="Open the Windows app to sign in, upload meetings, connect Google for auto-join, or send a Pro bot to a Meet, Zoom, or Teams link.">
             <span className="pop-value">Desktop app</span>
           </Row>
+          <Row title="Imports" help="Upload a Fathom, Fireflies, Granola, or Read.ai export on your account page.">
+            <a className="btn small ghost" href="/account">
+              Open account
+            </a>
+          </Row>
         </Section>
+        <AutoJoinSettings />
       </div>
     )
   }
@@ -1236,13 +1244,32 @@ function CloudPage() {
           </Row>
         )}
       </Section>
+      <Section label="Library">
+        <Row
+          title="Save to cloud"
+          help="When a meeting finishes on this PC, upload it. Notes use last-write-wins. Transcript lines are only added."
+        >
+          <Switch
+            on={settings.saveToCloud}
+            label="Save finished meetings to cloud"
+            disabled={!auth?.signedIn}
+            onClick={() => settings.setSaveToCloud(!settings.saveToCloud)}
+          />
+        </Row>
+      </Section>
       <Section label="Upload">
-        <Row title="Upload last meeting" help="Sends the newest finished meeting to your cloud library. Ask uses that library once it is uploaded.">
+        <Row title="Upload last meeting" help="Sends the newest finished meeting on this PC to your cloud library. Ask uses that library once it is uploaded.">
           <button type="button" className="btn small primary" disabled={busy || !auth?.signedIn} onClick={() => void uploadLast()}>
             Upload last meeting
           </button>
         </Row>
       </Section>
+      <DeskImportSection
+        getToken={async () => {
+          const token = await desktopAccessToken()
+          return token?.access_token ?? null
+        }}
+      />
       <Section label="Meeting bot">
         <Row
           title="Meeting link"
@@ -1272,6 +1299,7 @@ function CloudPage() {
           </div>
         </Row>
       </Section>
+      <AutoJoinSettings />
       {auth?.signedIn ? <AutomationSettings /> : null}
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}

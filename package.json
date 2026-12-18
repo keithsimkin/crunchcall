@@ -22,7 +22,7 @@
     "lint": "oxlint",
     "mcp": "bun mcp/server.ts",
     "annotated": "bun scripts/annotated-cli.mjs",
-    "imports:test": "bun test imports/imports.test.mjs supabase/functions/imports/imports.test.mjs supabase/functions/mcp-hosted/mcp-hosted.test.mjs",
+    "imports:test": "bun test imports supabase/functions/imports/imports.test.mjs supabase/functions/mcp-hosted/mcp-hosted.test.mjs src/features/imports/client.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

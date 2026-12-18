@@ -170,7 +170,7 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 - Triggers: `meeting.ready`, `action_item.created`
 - Actions: connector calls above; optional digest
 - Rules stored in `automation_rules`; runs audited in `automation_runs`
-- MCP: keep local stdio MCP ([`docs/MCP.md`](./MCP.md)); add **hosted MCP** (OAuth) for cloud meetings so Claude/ChatGPT match Circleback’s AI-tool story
+- MCP: local stdio ([`docs/MCP.md`](./MCP.md)) plus hosted MCP at `https://annotated.click/mcp-hosted/message` for Claude, ChatGPT, Muse, and any other client ([`docs/INTEGRATIONS.md`](./INTEGRATIONS.md))
 
 **Exit:** One-click Slack + Notion pipelines on every bot meeting.
 
@@ -180,7 +180,8 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 
 - Bot video: sample screen-share frames → vision/OCR → attach “slides/docs mentioned” section into notes (Ask-indexable).
 - Desktop: optional recording of display alongside WASAPI (already directionally in Circleback FAQ); feed same vision path when cloud sync is on.
-- Importers: Fathom, Fireflies, Granola, Read AI (export ZIP/JSON/API) → `source=import` meetings.
+- Importers: Fathom, Fireflies, Granola, Read AI (export ZIP/JSON/markdown) → `source=import` meetings. JSON, ZIP, and notes markdown land through `POST /api/imports/:provider` (see [`IMPORTS.md`](./IMPORTS.md)).
+- Hosted MCP: signed session or OAuth authorization code so Claude/ChatGPT can read those cloud meetings (`/mcp-hosted`). Local stdio MCP stays the on-PC path.
 - Public API + CLI for power users (Circleback parity checkbox). See [`docs/PUBLIC_API.md`](PUBLIC_API.md), [`docs/CLI.md`](CLI.md), [`docs/ZAPIER.md`](ZAPIER.md), and [`docs/MAKE.md`](MAKE.md).
 
 **Exit:** Imported history searchable; at least one screen artifact cited in a note.

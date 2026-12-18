@@ -27,5 +27,8 @@ describe('buildMeetingSyncPayload', () => {
     const payload = buildMeetingSyncPayload(meeting, notes, utterances)
     expect(payload.utterances.map((line) => line.seq)).toEqual([1, 2])
     expect(payload.notes?.summary).toBe('Hi')
+    expect(payload.meeting.preview).toBe('Hi')
+    expect(payload.meeting.source).toBe('desktop')
+    expect(payload.actions).toEqual([])
   })
 })
