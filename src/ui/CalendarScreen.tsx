@@ -4,6 +4,7 @@ import { formatSynced, formatWhen } from '../features/calendar/format'
 import { calendarEmptyHint, calendarLinkHelp } from '../features/calendar/connectCopy'
 import { connectUrl, importCalendarText, setAskToStart, setCalendarError, setEnabled } from '../features/calendar/store'
 import { AccountConnect } from './AccountConnect'
+import { CalendarBotPreference } from './CalendarBotPreference'
 import { ExternalLinkIcon } from './icons'
 import { useCalendarClock, useCalendarSignIn } from './useCalendar'
 
@@ -67,7 +68,7 @@ export function CalendarScreen({ onStart }: { onStart: (event: CalendarEvent) =>
           <h1 id="calendar-title" className="page-title">
             Calendar
           </h1>
-          <p className="lede">Know what’s next. annotated never joins the meeting.</p>
+          <p className="lede">Know what’s next. Choose when a bot joins.</p>
         </div>
       </div>
 
@@ -89,9 +90,12 @@ export function CalendarScreen({ onStart }: { onStart: (event: CalendarEvent) =>
                   <strong>{event.title}</strong>
                   <span>{event.detail ?? 'On your calendar'}</span>
                 </div>
-                <button type="button" className="btn small ghost" onClick={() => onStart(event)}>
-                  Turn on
-                </button>
+                <div className="cal-join">
+                  <CalendarBotPreference uid={event.uid} />
+                  <button type="button" className="btn small ghost" onClick={() => onStart(event)}>
+                    Turn on
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

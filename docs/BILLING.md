@@ -19,7 +19,7 @@ On first status check the app POSTs `https://annotated.click/api/license/trial` 
 | Pro · monthly | Subscription | `DODO_PRO_MONTHLY_PRODUCT_ID` | Row in `billing_subscriptions`; `hasPro` on `/api/account` |
 | Pro · annual | Subscription | `DODO_PRO_ANNUAL_PRODUCT_ID` | Same as monthly |
 
-Live Dodo product ids are unknown until you create them in the dashboard. Use placeholder `pdt_…` values in Supabase secrets and swap when SKUs exist. Pro entitlements (`entitlements.bot`, `entitlements.sync`) are API flags only until the sync/bot product work ships.
+Live Dodo product ids are unknown until you create them in the dashboard. Use placeholder `pdt_…` values in Supabase secrets and swap when SKUs exist. `entitlements.bot` is enforced on `POST /api/bot/schedule` (active Pro only). `entitlements.sync` is still a flag until cloud sync ships.
 
 ## What the buyer does
 
@@ -98,5 +98,5 @@ On the Netlify site `bespoke-cactus-bc1032`, set `VITE_SUPABASE_URL` to `https:/
 }
 ```
 
-When Pro is active, `hasPro` is true and `entitlements.bot` / `entitlements.sync` are true (placeholders until product work ships).
+When Pro is active, `hasPro` is true and `entitlements.bot` / `entitlements.sync` are true. Bot scheduling uses `entitlements.bot`. Sync does not yet.
 

@@ -86,6 +86,30 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/api/meetings"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/meetings/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/calendar-bot"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/calendar-bot/api/calendar-bot"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/calendar-bot/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/calendar-bot/api/calendar-bot/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/imports"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/imports/api/imports"
 status = 200
@@ -94,6 +118,18 @@ force = true
 [[redirects]]
 from = "/api/imports/*"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/imports/api/imports/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/.well-known/oauth-protected-resource"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/.well-known/oauth-protected-resource"
+status = 200
+force = true
+
+[[redirects]]
+from = "/.well-known/oauth-authorization-server"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/.well-known/oauth-authorization-server"
 status = 200
 force = true
 
@@ -136,6 +172,16 @@ status = 200
 
 [[redirects]]
 from = "/terms"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/meetings"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/meetings/*"
 to = "/index.html"
 status = 200
 

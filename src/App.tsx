@@ -13,6 +13,7 @@ import { emptyProfile, profileInitials, readProfile, writeProfile, type Profile 
 import { useSettingsState, type SettingsSection } from './ui/settingsState'
 import { eventMatchesChord } from './ui/shortcuts'
 import { AccountPage } from './ui/AccountPage'
+import { MeetingPage } from './ui/MeetingPage'
 import { BuyPage } from './ui/BuyPage'
 import { LegalPage } from './ui/LegalPage'
 import { LicensePrompt } from './ui/LicensePrompt'
@@ -561,6 +562,7 @@ export default function App() {
   }
   if (!desktop && page === 'buy') return <BuyPage />
   if (!desktop && page === 'account') return <AccountPage />
+  if (!desktop && page === 'meeting') return <MeetingPage />
   if (!desktop && page === 'privacy') return <LegalPage kind="privacy" />
   if (!desktop && page === 'terms') return <LegalPage kind="terms" />
   if (desktop && !license.status) return null
@@ -700,7 +702,7 @@ export default function App() {
               <PlugIcon />
               <p className="local-title">Connect</p>
             </span>
-            <p>Claude, Cursor, and others can read notes. Local and read-only.</p>
+            <p>Claude, ChatGPT, and Muse can read notes. Local or hosted.</p>
           </button>
           {update.ready ? (
             <button

@@ -56,6 +56,22 @@ Add the same server to Cursor's MCP settings (`Settings → MCP → Add server`)
 }
 ```
 
+### Muse
+
+Muse uses the same servers as Claude and ChatGPT. In the Muse app, open **Settings → Connectors** and add:
+
+```text
+https://annotated.click/mcp-hosted/message
+```
+
+Muse Code:
+
+```bash
+muse mcp add annotated --url https://annotated.click/mcp-hosted/message --user
+```
+
+Local notes on this PC use the same stdio command as Claude (`crunchcalld mcp --stdio`). Full client steps are in [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
+
 ### Any MCP client
 
 Use the stdio transport with:
@@ -66,6 +82,8 @@ args:    C:\path\to\annotated\mcp\server.ts
 ```
 
 In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to manage.
+
+The hosted server is the same idea over HTTP. Claude, ChatGPT, Muse, Cursor, Gemini, and any other MCP client `POST` JSON-RPC to `https://annotated.click/mcp-hosted/message`. There is no per-client protocol.
 
 ## Tools
 
@@ -96,29 +114,38 @@ In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to mana
 
 In the packaged product, the server will be a Rust stdio companion (see `docs/PLAN.md`) backed by SQLite + FTS5. The demo server uses the same tool names and response shapes so clients can be wired up before the native side lands.
 
-## Hosted MCP (stub)
+## Hosted MCP
 
-The **local** server above is the product path: read-only access to notes on this PC. A separate **hosted** stub exists for future account-linked meetings and does not replace or change `bun run mcp`.
+The **local** server above is unchanged: `bun run mcp` and `crunchcalld mcp --stdio` still read notes on this PC only. A separate **hosted** HTTP JSON-RPC server reads cloud meetings for the signed-in account (including `source=import` rows from [`docs/IMPORTS.md`](IMPORTS.md)). Any MCP client can call it; the handler does not branch on user agent or app name.
+
+Client setup for Claude, ChatGPT, and Muse: [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
 
 | | Local (`mcp/server.ts`) | Hosted (`supabase/functions/mcp-hosted`) |
 | --- | --- | --- |
 | Transport | stdio JSON-RPC | HTTP POST `/mcp-hosted/message` (+ one-shot SSE at `/mcp-hosted/sse`) |
-| Data | SQLite on the PC | `MCP_HOSTED_DEMO_MEETINGS` JSON or built-in demo rows |
+| Data | SQLite on the PC | Cloud meetings for the bearer identity |
 | Tools | `list_meetings`, `search_notes`, `read_notes`, `read_transcript`, `list_projects` | `list_meetings`, `search_meetings`, `read_meeting` |
 
 Public URLs (Netlify proxy):
 
 - `GET https://annotated.click/mcp-hosted` — capability card
 - `POST https://annotated.click/mcp-hosted/message` — JSON-RPC (`tools/list`, `tools/call`, `initialize`)
+- `POST https://annotated.click/mcp-hosted/session` — exchange a Supabase access token for an 8-hour `amcp.` bearer token
+- `GET/POST https://annotated.click/mcp-hosted/oauth/authorize` — authorization-code + PKCE (S256)
+- `POST https://annotated.click/mcp-hosted/oauth/token` — `authorization_code` or `urn:annotated:supabase-session`
 
-Set `MCP_HOSTED_STUB=not-implemented` on the edge function to force tool calls to return a not-implemented message (useful for integration tests).
+When `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, tool calls without a valid bearer token do not return account data. Set `MCP_HOSTED_ALLOW_DEMO=1` to keep the built-in demo rows (or `MCP_HOSTED_DEMO_MEETINGS` JSON) for a public demo. `MCP_HOSTED_STUB=not-implemented` forces every tool call to say it is not implemented.
 
-### OAuth TODO (hosted)
+Tokens are HMAC-signed with `MCP_HOSTED_SIGNING_SECRET`, or with the service-role key when that secret is unset. The account page can mint a token after sign-in. OAuth metadata is also published at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
 
-Hosted MCP will eventually require OAuth (or per-user API tokens) tied to annotated accounts before returning real import data. Until then:
+```bash
+curl -sS -X POST "https://annotated.click/mcp-hosted/session" \
+  -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN"
 
-1. Do not point production clients at hosted tools for private data.
-2. Use local stdio MCP for on-PC notes.
-3. Use hosted tools only with demo env JSON.
+curl -sS -X POST "https://annotated.click/mcp-hosted/message" \
+  -H "authorization: Bearer $MCP_TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_meetings","arguments":{}}}'
+```
 
-See also [`docs/IMPORTS.md`](IMPORTS.md) for meeting import scaffolding that will back hosted reads later.
+Local stdio MCP does not accept these tokens and does not call the hosted server.
