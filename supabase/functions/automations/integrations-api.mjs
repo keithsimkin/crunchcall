@@ -1,19 +1,11 @@
-import { authorizeUrl, exchangeCode, isOAuthProvider, issueState, verifyState } from './oauth.mjs'
+import { authorizeUrl, exchangeCode, isOAuthProvider, issueState, OAUTH_PROVIDERS, verifyState } from './oauth.mjs'
+import { inspectAllowedUrl, SALESFORCE_HOSTS, ZOHO_API_HOSTS } from './provider-urls.mjs'
 import { encryptSecret, tokenKey } from './secrets.mjs'
 import { inspectWebhookUrl } from './ssrf.mjs'
 
-const PROVIDERS = new Set([
-  'slack',
-  'notion',
-  'linear',
-  'hubspot',
-  'webhook',
-  'folk',
-  'intercom',
-  'plain',
-  'posthog',
-  'ashby',
-])
+const API_KEY_PROVIDERS = ['folk', 'intercom', 'plain', 'posthog', 'ashby']
+const PROVIDERS = new Set([...OAUTH_PROVIDERS, 'webhook', ...API_KEY_PROVIDERS])
+const OAUTH_NAMES = [...OAUTH_PROVIDERS].join('|')
 
 function cleanLine(value, max) {
   return String(value || '').replace(/[\u0000\r\n]/g, '').trim().slice(0, max)
@@ -36,6 +28,13 @@ export function cleanConfig(config) {
     if (region === 'us' || region === 'eu' || region === 'au') out.region = region
   }
   if ('logNotes' in source) out.logNotes = source.logNotes === true
+  if ('instanceUrl' in source) out.instanceUrl = cleanLine(source.instanceUrl, 300)
+  if ('apiDomain' in source) out.apiDomain = cleanLine(source.apiDomain, 300)
+  if ('projectId' in source) out.projectId = cleanLine(source.projectId, 80)
+  if ('boardId' in source) out.boardId = cleanLine(source.boardId, 80)
+  if ('groupId' in source) out.groupId = cleanLine(source.groupId, 80)
+  if ('to' in source) out.to = cleanLine(source.to, 500)
+  if ('send' in source) out.send = source.send === true
   for (const flag of ['logFolk', 'logIntercom', 'logPlain', 'logPosthog', 'logAshby']) {
     if (flag in source) out[flag] = source[flag] === true
   }
@@ -78,10 +77,10 @@ function htmlPage(title, message, status = 200) {
   )
 }
 
-async function sealToken(token, env) {
+async function sealToken(token, env, extra) {
   const key = tokenKey(env)
   if (!key) return { error: 'encryption_unconfigured' }
-  const stored = await encryptSecret(JSON.stringify({ access_token: token }), key)
+  const stored = await encryptSecret(JSON.stringify({ access_token: token, ...(extra || {}) }), key)
   return { stored }
 }
 
@@ -92,6 +91,16 @@ async function saveIntegration(store, userId, provider, body, env) {
     const verdict = inspectWebhookUrl(config.webhookUrl)
     if (!verdict.ok) return { error: verdict.reason, status: 400 }
     config.webhookUrl = verdict.url
+  }
+  if (config.instanceUrl) {
+    const verdict = inspectAllowedUrl(config.instanceUrl, SALESFORCE_HOSTS)
+    if (!verdict.ok) return { error: verdict.reason, status: 400 }
+    config.instanceUrl = verdict.url
+  }
+  if (config.apiDomain) {
+    const verdict = inspectAllowedUrl(config.apiDomain, ZOHO_API_HOSTS)
+    if (!verdict.ok) return { error: verdict.reason, status: 400 }
+    config.apiDomain = verdict.url
   }
   if (provider === 'posthog' && config.host) {
     const verdict = inspectWebhookUrl(config.host)
@@ -109,7 +118,7 @@ async function saveIntegration(store, userId, provider, body, env) {
       if (!verdict.ok) return { error: verdict.reason, status: 400 }
       token = verdict.url
     }
-    const sealed = await sealToken(token, env)
+    const sealed = await sealToken(token, env, provider === 'monday' ? { authorization: 'raw' } : null)
     if (sealed.error) return { error: sealed.error, status: 503 }
     patch.credentialsEncrypted = sealed.stored
   }
@@ -122,7 +131,7 @@ export async function handleIntegrationApi(request, path, ctx) {
   if (!path.startsWith('/api/integrations')) return null
   const { store, env, fetchImpl, token, json, readJson, log } = ctx
 
-  const oauth = /^\/api\/integrations\/(slack|notion|linear|hubspot)\/oauth\/(start|callback)$/.exec(path)
+  const oauth = new RegExp(`^/api/integrations/(${OAUTH_NAMES})/oauth/(start|callback)$`).exec(path)
   if (oauth) {
     const provider = oauth[1]
     const action = oauth[2]

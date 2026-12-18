@@ -1,6 +1,6 @@
 # Automations (Phase 3)
 
-Post-meeting rules deliver a summary and action items to Slack, Notion, Linear, HubSpot, webhooks, and the support and ops connectors folk, Intercom, Plain, PostHog, and Ashby. The Supabase `automations` edge function evaluates rules, calls the connectors, and writes `automation_runs`.
+Post-meeting rules deliver a summary and action items to Slack, Notion, Linear, HubSpot, Salesforce, Attio, Gmail, Outlook, Asana, monday.com, Zoho CRM, public webhooks, and the support and ops connectors folk, Intercom, Plain, PostHog, and Ashby. The Supabase `automations` edge function evaluates rules, calls the connectors, and writes `automation_runs`.
 
 OAuth consent works when that provider's client id and secret are set on the function. Until those live apps exist, paste an access token in Cloud settings or `POST /api/integrations`. Tokens are encrypted before they are stored.
 
@@ -40,7 +40,7 @@ Rules live in `automation_rules.rule`. Version `1`:
 
 - **trigger**: `meeting.ready` (alias `meeting_ready`) or `action_item.created` (alias `action_item_created`).
 - **conditions** (optional): `match` is `all` (default) or `any`. Fields: `title`, `summary`, `has_action_items`, `project_id`, `tag`. Ops: `eq`, `neq`, `contains`, `not_contains`, `exists`, `not_exists`.
-- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`, `folk`, `intercom`, `plain`, `posthog`, `ashby`. `integrationId` is optional; otherwise the first integration for that connector is used.
+- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`, `salesforce`, `attio`, `gmail`, `outlook`, `asana`, `monday`, `zoho`, `folk`, `intercom`, `plain`, `posthog`, `ashby`. `integrationId` is optional; otherwise the first integration for that connector is used.
 
 `GET /functions/v1/automations/api/rules/schema` returns the JSON Schema. `automationRuleSchema()` is in `supabase/functions/automations/rules.mjs`.
 
@@ -60,7 +60,7 @@ Base path on Supabase: `/functions/v1/automations`. annotated.click proxies `/ap
 | POST | `/api/integrations` | Bearer | Upsert by provider. Body: `{ provider, label?, config?, token?, clearCredentials? }` |
 | POST | `/api/integrations/:provider/token` | Bearer | Same upsert. Provider comes from the path. |
 | DELETE | `/api/integrations/:id` | Bearer | Remove one integration |
-| GET | `/api/integrations/:provider/oauth/start` | Bearer | `{ url }` for Slack, Notion, Linear, or HubSpot |
+| GET | `/api/integrations/:provider/oauth/start` | Bearer | `{ url }` for Slack, Notion, Linear, HubSpot, Salesforce, Attio, Gmail, Outlook, Asana, monday, or Zoho |
 | GET | `/api/integrations/:provider/oauth/callback` | Signed `state` | Exchanges the code and stores the token. Browser page. |
 | POST | `/api/automations/run` | Bearer | Evaluate enabled rules and write `automation_runs` |
 
@@ -93,6 +93,13 @@ Each connector posts the meeting title, summary, takeaways, and action items. Mi
 | `notion` | `databaseId` (32 hex digits, dashes optional) | Creates a page in that database. Title property defaults to `Name` (`titleProperty` overrides it). |
 | `linear` | `teamId` | GraphQL `issueCreate`, one issue per action item (or one for the meeting when there are none) |
 | `hubspot` | token; `email` optional | Creates a CRM note. Searches a contact by `options.email`, `config.email`, or `meeting.emails` and associates it when found. |
+| `salesforce` | token; `instanceUrl` for a pasted token; `email` optional | Searches Contact, then Lead, by email. Creates a Note and a completed Task on the match. Skips when nobody matches. `instanceUrl` must be an `https` Salesforce host (`*.salesforce.com`, `*.force.com`, `*.cloudforce.com`, `*.salesforce.mil`). OAuth stores `instance_url` from the token response. |
+| `attio` | token; `email` optional | Finds a person by email, creates the person when missing, then writes a plaintext note. |
+| `gmail` | token; `to` optional | Creates a Gmail draft (`gmail.compose`). Recipients come from `options.to`, `config.to`, or `meeting.emails`. Set `options.send` or `config.send` to send instead of drafting. |
+| `outlook` | token; `to` optional | Creates an Outlook draft through Microsoft Graph. Same recipient rules as Gmail. `send: true` calls `sendMail`. |
+| `asana` | `projectId` (or a URL containing the project id) | Creates one task per action item in that project. |
+| `monday` | `boardId` (or a board URL); `groupId` optional | Creates one item per action item. A pasted personal API token is sent as the `Authorization` value. An OAuth token is sent as `Bearer`. |
+| `zoho` | token; `apiDomain` optional; `email` optional | Searches Contacts by email and creates a note. `apiDomain` must be an `https` `zohoapis` host. Defaults to `https://www.zohoapis.com`. OAuth stores `api_domain` when Zoho returns one. |
 | `folk` | API key; `email` optional | Looks up a person with `GET /v1/people?filter[emails][eq]=` and creates a public note on that person. Skips when nobody matches. |
 | `intercom` | access token; `email` optional; `region` `us` (default), `eu`, or `au` | Searches a contact by email. Adds an admin note on an open conversation when one exists, otherwise a contact note. Skips when no contact matches. |
 | `plain` | API key; `email` optional | Upserts the customer by email, then `createThread` with the summary as the first message. |
@@ -112,6 +119,13 @@ Register this redirect URL on each app, with `AUTOMATIONS_PUBLIC_URL` as the ori
 | Notion | `/api/integrations/notion/oauth/callback` | Public integration, user owner |
 | Linear | `/api/integrations/linear/oauth/callback` | `write` |
 | HubSpot | `/api/integrations/hubspot/oauth/callback` | `crm.objects.contacts.read`, `crm.objects.notes.write` |
+| Salesforce | `/api/integrations/salesforce/oauth/callback` | `api`, `refresh_token`. Login host defaults to `https://login.salesforce.com`. `SALESFORCE_LOGIN_URL` may be `https://login.salesforce.com` or `https://test.salesforce.com`. |
+| Attio | `/api/integrations/attio/oauth/callback` | `note:read-write`, `record_permission:read-write`, `object_configuration:read` |
+| Gmail | `/api/integrations/gmail/oauth/callback` | `https://www.googleapis.com/auth/gmail.compose` |
+| Outlook | `/api/integrations/outlook/oauth/callback` | `offline_access`, `https://graph.microsoft.com/Mail.ReadWrite` |
+| Asana | `/api/integrations/asana/oauth/callback` | `tasks:write` |
+| monday | `/api/integrations/monday/oauth/callback` | `boards:write` |
+| Zoho CRM | `/api/integrations/zoho/oauth/callback` | `ZohoCRM.modules.contacts.READ`, `ZohoCRM.modules.notes.CREATE`. Accounts host defaults to `https://accounts.zoho.com`. `ZOHO_ACCOUNTS_URL` may be another `https://accounts.zoho.*` host from the allowlist (`eu`, `in`, `com.au`, `jp`, `ca`, `sa`). |
 
 Function env:
 
@@ -121,6 +135,13 @@ Function env:
 - `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`
 - `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`
 - `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`
+- `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET`, optional `SALESFORCE_LOGIN_URL`
+- `ATTIO_CLIENT_ID`, `ATTIO_CLIENT_SECRET`
+- `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`
+- `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET`
+- `ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET`
+- `MONDAY_CLIENT_ID`, `MONDAY_CLIENT_SECRET`
+- `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, optional `ZOHO_ACCOUNTS_URL`
 
 `GET /api/integrations/:provider/oauth/start` returns `oauth_not_configured` (HTTP 501) until that pair is set. Paste a token instead:
 
@@ -129,7 +150,7 @@ POST /api/integrations/slack/token
 { "token": "xoxb-…", "config": { "channel": "meetings" } }
 ```
 
-The same body works on `POST /api/integrations` with `"provider": "slack"`. Notion internal integration tokens, Linear personal keys, and HubSpot private-app tokens use the same path. A webhook URL can be `config.webhookUrl` or the `token` field (it is encrypted and still SSRF-checked).
+The same body works on `POST /api/integrations` with `"provider": "slack"`. Notion internal integration tokens, Linear personal keys, HubSpot private-app tokens, Salesforce access tokens, Attio access tokens, Gmail and Outlook access tokens, Asana personal access tokens, monday personal API tokens, and Zoho access tokens use the same path. A Salesforce paste also needs `config.instanceUrl`. A Zoho paste can set `config.apiDomain`. A webhook URL can be `config.webhookUrl` or the `token` field (it is encrypted and still SSRF-checked). Salesforce instance URLs and Zoho API domains are checked the same way: `https` only, no userinfo, port 443, and a host on that provider's allowlist. Private and metadata addresses are rejected.
 
 folk, Intercom, Plain, PostHog, and Ashby are API-key connectors. Paste the key as `token` on `POST /api/integrations` (or `POST /api/integrations/:provider/token`). They do not use OAuth.
 
@@ -140,7 +161,7 @@ POST /api/integrations/folk/token
 
 PostHog `config.host` is SSRF-checked the same way as a webhook URL and stored as an origin. Intercom `config.region` is `us`, `eu`, or `au`.
 
-The desktop Cloud settings section edits one rule named "Post meeting notes": enable switch, trigger, Slack channel, Notion database, webhook URL, Linear team, HubSpot, and the support and ops switches. Connect opens the OAuth URL for Slack, Notion, Linear, and HubSpot. Token and API-key fields call the admin token path.
+The desktop Cloud settings section edits one rule named "Post meeting notes": enable switch, trigger, Slack channel, Notion database, webhook URL, Linear team, HubSpot logging, the CRM and work destinations (Salesforce, Attio, Gmail draft, Outlook draft, Asana project, monday board, Zoho note), and the support and ops switches. Connect opens the OAuth URL for the OAuth connectors. Token and API-key fields call the admin token path. Gmail and Outlook save drafts. Set `"send": true` on the action options, or on the integration config, to send the email instead.
 
 ## Security notes
 
@@ -155,7 +176,7 @@ The desktop Cloud settings section edits one rule named "Post meeting notes": en
 bun test supabase/functions/automations/automations.test.mjs src/features/automations/draft.test.ts
 ```
 
-Connector HTTP is mocked. The suite covers condition matching, both triggers, audited runs, encrypted token storage, Slack OAuth callback, webhook SSRF, and the folk, Intercom, Plain, PostHog, and Ashby deliveries.
+Connector HTTP is mocked. The suite covers condition matching, both triggers, audited runs, encrypted token storage, Slack and Gmail OAuth, Salesforce instance checks, webhook SSRF, and the folk, Intercom, Plain, PostHog, and Ashby deliveries.
 
 ## Related docs
 

@@ -2,6 +2,21 @@ export const AUTOMATION_RULE_NAME = 'Post meeting notes'
 
 export type AutomationTrigger = 'meeting.ready' | 'action_item.created'
 
+export type OAuthProvider =
+  | 'slack'
+  | 'notion'
+  | 'linear'
+  | 'hubspot'
+  | 'salesforce'
+  | 'attio'
+  | 'gmail'
+  | 'outlook'
+  | 'asana'
+  | 'monday'
+  | 'zoho'
+
+export type ApiKeyProvider = 'folk' | 'intercom' | 'plain' | 'posthog' | 'ashby'
+
 export type IntercomRegion = 'us' | 'eu' | 'au'
 
 export type AutomationForm = {
@@ -13,6 +28,21 @@ export type AutomationForm = {
   linearTeamId: string
   hubspotEmail: string
   logHubspot: boolean
+  logSalesforce: boolean
+  salesforceEmail: string
+  salesforceInstanceUrl: string
+  logAttio: boolean
+  attioEmail: string
+  saveGmail: boolean
+  gmailTo: string
+  saveOutlook: boolean
+  outlookTo: string
+  asanaProjectId: string
+  mondayBoardId: string
+  mondayGroupId: string
+  logZoho: boolean
+  zohoEmail: string
+  zohoApiDomain: string
   logFolk: boolean
   folkEmail: string
   logIntercom: boolean
@@ -50,6 +80,26 @@ type RuleAction = {
   options: Record<string, string>
 }
 
+export type AutomationIds = {
+  slack?: string
+  notion?: string
+  webhook?: string
+  linear?: string
+  hubspot?: string
+  salesforce?: string
+  attio?: string
+  gmail?: string
+  outlook?: string
+  asana?: string
+  monday?: string
+  zoho?: string
+  folk?: string
+  intercom?: string
+  plain?: string
+  posthog?: string
+  ashby?: string
+}
+
 export function emptyForm(): AutomationForm {
   return {
     enabled: true,
@@ -60,6 +110,21 @@ export function emptyForm(): AutomationForm {
     linearTeamId: '',
     hubspotEmail: '',
     logHubspot: false,
+    logSalesforce: false,
+    salesforceEmail: '',
+    salesforceInstanceUrl: '',
+    logAttio: false,
+    attioEmail: '',
+    saveGmail: false,
+    gmailTo: '',
+    saveOutlook: false,
+    outlookTo: '',
+    asanaProjectId: '',
+    mondayBoardId: '',
+    mondayGroupId: '',
+    logZoho: false,
+    zohoEmail: '',
+    zohoApiDomain: '',
     logFolk: false,
     folkEmail: '',
     logIntercom: false,
@@ -98,6 +163,13 @@ export function formFromRemote(rules: StoredRule[], integrations: StoredIntegrat
   const hook = integrations.find((item) => item.provider === 'webhook')
   const linear = integrations.find((item) => item.provider === 'linear')
   const hubspot = integrations.find((item) => item.provider === 'hubspot')
+  const salesforce = integrations.find((item) => item.provider === 'salesforce')
+  const attio = integrations.find((item) => item.provider === 'attio')
+  const gmail = integrations.find((item) => item.provider === 'gmail')
+  const outlook = integrations.find((item) => item.provider === 'outlook')
+  const asana = integrations.find((item) => item.provider === 'asana')
+  const monday = integrations.find((item) => item.provider === 'monday')
+  const zoho = integrations.find((item) => item.provider === 'zoho')
   const folk = integrations.find((item) => item.provider === 'folk')
   const intercom = integrations.find((item) => item.provider === 'intercom')
   const plain = integrations.find((item) => item.provider === 'plain')
@@ -109,6 +181,13 @@ export function formFromRemote(rules: StoredRule[], integrations: StoredIntegrat
   const hookAction = actions.find((item) => item.connector === 'webhook')
   const linearAction = actions.find((item) => item.connector === 'linear')
   const hubspotAction = actions.find((item) => item.connector === 'hubspot')
+  const salesforceAction = actions.find((item) => item.connector === 'salesforce')
+  const attioAction = actions.find((item) => item.connector === 'attio')
+  const gmailAction = actions.find((item) => item.connector === 'gmail')
+  const outlookAction = actions.find((item) => item.connector === 'outlook')
+  const asanaAction = actions.find((item) => item.connector === 'asana')
+  const mondayAction = actions.find((item) => item.connector === 'monday')
+  const zohoAction = actions.find((item) => item.connector === 'zoho')
   const folkAction = actions.find((item) => item.connector === 'folk')
   const intercomAction = actions.find((item) => item.connector === 'intercom')
   const plainAction = actions.find((item) => item.connector === 'plain')
@@ -120,6 +199,21 @@ export function formFromRemote(rules: StoredRule[], integrations: StoredIntegrat
   form.linearTeamId = textOption(linearAction?.options, 'teamId') || textConfig(linear?.config, 'teamId')
   form.hubspotEmail = textOption(hubspotAction?.options, 'email') || textConfig(hubspot?.config, 'email')
   form.logHubspot = Boolean(hubspotAction) || hubspot?.config?.logNotes === true
+  form.salesforceEmail = textOption(salesforceAction?.options, 'email') || textConfig(salesforce?.config, 'email')
+  form.salesforceInstanceUrl = textOption(salesforceAction?.options, 'instanceUrl') || textConfig(salesforce?.config, 'instanceUrl')
+  form.logSalesforce = Boolean(salesforceAction) || salesforce?.config?.logNotes === true
+  form.attioEmail = textOption(attioAction?.options, 'email') || textConfig(attio?.config, 'email')
+  form.logAttio = Boolean(attioAction) || attio?.config?.logNotes === true
+  form.gmailTo = textOption(gmailAction?.options, 'to') || textConfig(gmail?.config, 'to')
+  form.saveGmail = Boolean(gmailAction)
+  form.outlookTo = textOption(outlookAction?.options, 'to') || textConfig(outlook?.config, 'to')
+  form.saveOutlook = Boolean(outlookAction)
+  form.asanaProjectId = textOption(asanaAction?.options, 'projectId') || textConfig(asana?.config, 'projectId')
+  form.mondayBoardId = textOption(mondayAction?.options, 'boardId') || textConfig(monday?.config, 'boardId')
+  form.mondayGroupId = textOption(mondayAction?.options, 'groupId') || textConfig(monday?.config, 'groupId')
+  form.zohoEmail = textOption(zohoAction?.options, 'email') || textConfig(zoho?.config, 'email')
+  form.zohoApiDomain = textOption(zohoAction?.options, 'apiDomain') || textConfig(zoho?.config, 'apiDomain')
+  form.logZoho = Boolean(zohoAction) || zoho?.config?.logNotes === true
   form.folkEmail = textOption(folkAction?.options, 'email') || textConfig(folk?.config, 'email')
   form.logFolk = Boolean(folkAction) || folk?.config?.logFolk === true
   form.intercomEmail = textOption(intercomAction?.options, 'email') || textConfig(intercom?.config, 'email')
@@ -141,6 +235,10 @@ export function formFromRemote(rules: StoredRule[], integrations: StoredIntegrat
   return { form, ruleId: rule ? rule.id : null }
 }
 
+function withId(ids: AutomationIds, key: keyof AutomationIds) {
+  return ids[key] ? { integrationId: ids[key] } : {}
+}
+
 function emailOptions(email: string, extra?: Record<string, string>) {
   const options: Record<string, string> = { ...(extra || {}) }
   const trimmed = email.trim()
@@ -148,27 +246,13 @@ function emailOptions(email: string, extra?: Record<string, string>) {
   return options
 }
 
-export function buildRule(
-  form: AutomationForm,
-  ids: {
-    slack?: string
-    notion?: string
-    webhook?: string
-    linear?: string
-    hubspot?: string
-    folk?: string
-    intercom?: string
-    plain?: string
-    posthog?: string
-    ashby?: string
-  },
-) {
+export function buildRule(form: AutomationForm, ids: AutomationIds) {
   const actions: RuleAction[] = []
   const channel = form.slackChannel.trim().replace(/^#/, '')
   if (channel) {
     actions.push({
       connector: 'slack',
-      ...(ids.slack ? { integrationId: ids.slack } : {}),
+      ...withId(ids, 'slack'),
       options: { channel },
     })
   }
@@ -176,7 +260,7 @@ export function buildRule(
   if (databaseId) {
     actions.push({
       connector: 'notion',
-      ...(ids.notion ? { integrationId: ids.notion } : {}),
+      ...withId(ids, 'notion'),
       options: { databaseId },
     })
   }
@@ -184,7 +268,7 @@ export function buildRule(
   if (url) {
     actions.push({
       connector: 'webhook',
-      ...(ids.webhook ? { integrationId: ids.webhook } : {}),
+      ...withId(ids, 'webhook'),
       options: { url },
     })
   }
@@ -192,7 +276,7 @@ export function buildRule(
   if (teamId) {
     actions.push({
       connector: 'linear',
-      ...(ids.linear ? { integrationId: ids.linear } : {}),
+      ...withId(ids, 'linear'),
       options: { teamId },
     })
   }
@@ -200,28 +284,78 @@ export function buildRule(
     const email = form.hubspotEmail.trim()
     actions.push({
       connector: 'hubspot',
-      ...(ids.hubspot ? { integrationId: ids.hubspot } : {}),
+      ...withId(ids, 'hubspot'),
       options: email ? { email } : {},
     })
+  }
+  if (form.logSalesforce) {
+    const options: Record<string, string> = {}
+    if (form.salesforceEmail.trim()) options.email = form.salesforceEmail.trim()
+    if (form.salesforceInstanceUrl.trim()) options.instanceUrl = form.salesforceInstanceUrl.trim()
+    actions.push({ connector: 'salesforce', ...withId(ids, 'salesforce'), options })
+  }
+  if (form.logAttio) {
+    const email = form.attioEmail.trim()
+    actions.push({
+      connector: 'attio',
+      ...withId(ids, 'attio'),
+      options: email ? { email } : {},
+    })
+  }
+  if (form.saveGmail || form.gmailTo.trim()) {
+    const to = form.gmailTo.trim()
+    actions.push({
+      connector: 'gmail',
+      ...withId(ids, 'gmail'),
+      options: to ? { to } : {},
+    })
+  }
+  if (form.saveOutlook || form.outlookTo.trim()) {
+    const to = form.outlookTo.trim()
+    actions.push({
+      connector: 'outlook',
+      ...withId(ids, 'outlook'),
+      options: to ? { to } : {},
+    })
+  }
+  const projectId = form.asanaProjectId.trim()
+  if (projectId) {
+    actions.push({
+      connector: 'asana',
+      ...withId(ids, 'asana'),
+      options: { projectId },
+    })
+  }
+  const boardId = form.mondayBoardId.trim()
+  if (boardId) {
+    const options: Record<string, string> = { boardId }
+    if (form.mondayGroupId.trim()) options.groupId = form.mondayGroupId.trim()
+    actions.push({ connector: 'monday', ...withId(ids, 'monday'), options })
+  }
+  if (form.logZoho) {
+    const options: Record<string, string> = {}
+    if (form.zohoEmail.trim()) options.email = form.zohoEmail.trim()
+    if (form.zohoApiDomain.trim()) options.apiDomain = form.zohoApiDomain.trim()
+    actions.push({ connector: 'zoho', ...withId(ids, 'zoho'), options })
   }
   if (form.logFolk) {
     actions.push({
       connector: 'folk',
-      ...(ids.folk ? { integrationId: ids.folk } : {}),
+      ...withId(ids, 'folk'),
       options: emailOptions(form.folkEmail),
     })
   }
   if (form.logIntercom) {
     actions.push({
       connector: 'intercom',
-      ...(ids.intercom ? { integrationId: ids.intercom } : {}),
+      ...withId(ids, 'intercom'),
       options: emailOptions(form.intercomEmail, { region: form.intercomRegion }),
     })
   }
   if (form.logPlain) {
     actions.push({
       connector: 'plain',
-      ...(ids.plain ? { integrationId: ids.plain } : {}),
+      ...withId(ids, 'plain'),
       options: emailOptions(form.plainEmail),
     })
   }
@@ -230,7 +364,7 @@ export function buildRule(
     const distinctId = form.posthogDistinctId.trim()
     actions.push({
       connector: 'posthog',
-      ...(ids.posthog ? { integrationId: ids.posthog } : {}),
+      ...withId(ids, 'posthog'),
       options: {
         ...(host ? { host } : {}),
         ...(distinctId ? { distinctId } : {}),
@@ -240,7 +374,7 @@ export function buildRule(
   if (form.logAshby) {
     actions.push({
       connector: 'ashby',
-      ...(ids.ashby ? { integrationId: ids.ashby } : {}),
+      ...withId(ids, 'ashby'),
       options: emailOptions(form.ashbyEmail),
     })
   }
