@@ -43,13 +43,13 @@ There is no GitHub Actions release workflow in this repo. When you add one, pass
 The scaffold ships clickable versions of the three things that make a note worth keeping:
 
 - **Projects** (`Ctrl+6`, search with `Ctrl+4`) — one desk for folders and search. It matches titles, people, topics, summaries, next steps, and transcript lines, then shows the matching note on the desk with the excerpt highlighted. Opening a folder spreads its notes out. `New folder` files new calls as they land, and anything unfiled sits in `Unfiled`.
-- **Connect** (`Ctrl+8`) — a local, read-only MCP server so Claude, Cursor, ChatGPT, and other MCP clients can read the notes on this PC. Copy a client config from the screen, or run the demo server yourself:
+- **Connect** (`Ctrl+8`) — a local, read-only MCP server so Claude, ChatGPT, Muse, Cursor, and other MCP clients can read the notes on this PC. The same clients can use hosted MCP at `https://annotated.click/mcp-hosted/message`. Copy a client config from the screen, or run the demo server yourself:
 
   ```bash
   bun run mcp
   ```
 
-  No audio, no API keys, no edits. See [`docs/MCP.md`](docs/MCP.md) for client setup and the five exposed tools.
+  No audio, no API keys, no edits. See [`docs/MCP.md`](docs/MCP.md) for the local tools and [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for Claude, ChatGPT, and Muse.
 
 ## Product north star
 

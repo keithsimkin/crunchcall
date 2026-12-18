@@ -54,12 +54,16 @@ function callbackPage(res) {
 <p id="msg">Keep this window open for a moment.</p>
 <script>
 (function () {
-  var params = new URLSearchParams((location.hash || '').replace(/^#/, ''))
+  var query = new URLSearchParams(location.search)
+  var hash = new URLSearchParams((location.hash || '').replace(/^#/, ''))
+  function pick(name) { return hash.get(name) || query.get(name) || '' }
   var payload = {
-    access_token: params.get('access_token') || '',
-    refresh_token: params.get('refresh_token') || '',
-    expires_in: params.get('expires_in') || '',
-    error: params.get('error') || params.get('error_description') || ''
+    access_token: pick('access_token'),
+    refresh_token: pick('refresh_token'),
+    expires_in: pick('expires_in'),
+    token_hash: pick('token_hash'),
+    type: pick('type') || 'magiclink',
+    error: pick('error') || pick('error_description') || ''
   }
   fetch('/finish', {
     method: 'POST',
@@ -80,7 +84,30 @@ function callbackPage(res) {
 </body>`)
 }
 
-function waitForSession(server, onCancel) {
+async function exchangeTokenHash(fetchImpl, config, tokenHash, type) {
+  if (!config.ready || !tokenHash) return null
+  const response = await fetchImpl(`${config.url}/auth/v1/verify`, {
+    method: 'POST',
+    headers: {
+      apikey: config.anonKey,
+      Authorization: `Bearer ${config.anonKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ type: type || 'magiclink', token_hash: tokenHash }),
+  })
+  if (!response.ok) return null
+  const body = await response.json().catch(() => null)
+  if (!body || typeof body.access_token !== 'string') return null
+  const expiresIn = Number(body.expires_in || 3600)
+  return {
+    access_token: body.access_token,
+    refresh_token: typeof body.refresh_token === 'string' ? body.refresh_token : '',
+    expires_at: Math.floor(Date.now() / 1000) + (Number.isFinite(expiresIn) ? expiresIn : 3600),
+    email: jwtEmail(body.access_token),
+  }
+}
+
+function waitForSession(server, onCancel, exchange) {
   return new Promise((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => finish(new Error('timeout')), SIGN_IN_MS)
@@ -126,29 +153,45 @@ function waitForSession(server, onCancel) {
           } catch {
             parsed = {}
           }
-          if (parsed.error) {
+          void (async () => {
+            if (parsed.error) {
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+              res.end(JSON.stringify({ ok: false, error: String(parsed.error) }))
+              finish(new Error('denied'))
+              return
+            }
+            const tokenHash = String(parsed.token_hash || '').trim()
+            if (tokenHash) {
+              const exchanged = await exchange(tokenHash, String(parsed.type || 'magiclink'))
+              if (!exchanged) {
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+                res.end(JSON.stringify({ ok: false, error: 'That sign-in link is invalid or already used.' }))
+                finish(new Error('denied'))
+                return
+              }
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+              res.end(JSON.stringify({ ok: true }))
+              finish(null, exchanged)
+              return
+            }
+            const access = String(parsed.access_token || '').trim()
+            if (!access) {
+              res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+              res.end(JSON.stringify({ ok: false, error: 'Missing access token.' }))
+              finish(new Error('missing'))
+              return
+            }
+            const expiresIn = Number(parsed.expires_in || 3600)
+            const session = {
+              access_token: access,
+              refresh_token: String(parsed.refresh_token || ''),
+              expires_at: Math.floor(Date.now() / 1000) + (Number.isFinite(expiresIn) ? expiresIn : 3600),
+              email: jwtEmail(access),
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-            res.end(JSON.stringify({ ok: false, error: String(parsed.error) }))
-            finish(new Error('denied'))
-            return
-          }
-          const access = String(parsed.access_token || '').trim()
-          if (!access) {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-            res.end(JSON.stringify({ ok: false, error: 'Missing access token.' }))
-            finish(new Error('missing'))
-            return
-          }
-          const expiresIn = Number(parsed.expires_in || 3600)
-          const session = {
-            access_token: access,
-            refresh_token: String(parsed.refresh_token || ''),
-            expires_at: Math.floor(Date.now() / 1000) + (Number.isFinite(expiresIn) ? expiresIn : 3600),
-            email: jwtEmail(access),
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ ok: true }))
-          finish(null, session)
+            res.end(JSON.stringify({ ok: true }))
+            finish(null, session)
+          })()
         })
         return
       }
@@ -280,19 +323,20 @@ function createSiteAuth(options) {
 
     const wait = waitForSession(server.server, (handler) => {
       cancel = handler
-    })
+    }, (tokenHash, type) => exchangeTokenHash(fetchImpl, config, tokenHash, type))
+    wait.catch(() => {})
 
-    const otp = await fetchImpl(`${config.url}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectUri)}`, {
+    const site = String(options.siteUrl || (options.env && options.env.ANNOTATED_SITE_URL) || 'https://annotated.click')
+      .trim()
+      .replace(/\/$/, '')
+    const mailed = await fetchImpl(`${site}/api/auth/magic-link`, {
       method: 'POST',
-      headers: {
-        apikey: config.anonKey,
-        Authorization: `Bearer ${config.anonKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ email: address, create_user: true }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: address, redirectTo: redirectUri }),
     })
 
-    if (!otp.ok) {
+    if (!mailed.ok) {
+      if (pending) pending.cancel()
       server.close()
       pending = null
       return { ok: false, error: 'The email could not be sent. Try again.' }
@@ -336,4 +380,4 @@ function createSiteAuth(options) {
   }
 }
 
-module.exports = { createSiteAuth, supabaseConfig }
+module.exports = { createSiteAuth, supabaseConfig, exchangeTokenHash }

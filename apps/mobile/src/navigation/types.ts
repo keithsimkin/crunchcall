@@ -1,5 +1,5 @@
 export type RootStackParamList = {
-  SignIn: undefined;
+  SignIn: { notice?: string } | undefined;
   Main: undefined;
   MeetingDetail: { meetingId: string; title?: string };
 };

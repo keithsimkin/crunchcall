@@ -37,7 +37,7 @@ export function AutomationSettings() {
     let live = true
     void (async () => {
       const session = await desktopAccessToken()
-      if (!session?.ok || !live) return
+      if (!session || !live) return
       const loaded = await loadAutomations(session.access_token)
       if (!live || !loaded.ok) return
       const next = formFromRemote(loaded.rules, loaded.integrations)
@@ -65,7 +65,7 @@ export function AutomationSettings() {
     setMessage('')
     try {
       const session = await desktopAccessToken()
-      if (!session?.ok) {
+      if (!session) {
         setError('Sign in to your annotated account first.')
         return
       }
@@ -89,7 +89,7 @@ export function AutomationSettings() {
     setMessage('')
     try {
       const session = await desktopAccessToken()
-      if (!session?.ok) {
+      if (!session) {
         setError('Sign in to your annotated account first.')
         return
       }

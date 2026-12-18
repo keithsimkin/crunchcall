@@ -4,17 +4,18 @@ import { colors } from '../theme';
 
 type Props = {
   label: string;
+  badge?: string;
   onPress?: () => void;
 };
 
-export function ComingSoonButton({ label, onPress }: Props) {
+export function ComingSoonButton({ label, badge = 'Coming soon', onPress }: Props) {
   return (
     <Pressable
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
       onPress={onPress}
     >
       <Text style={styles.label}>{label}</Text>
-      <Text style={styles.badge}>Coming soon</Text>
+      <Text style={styles.badge}>{badge}</Text>
     </Pressable>
   );
 }

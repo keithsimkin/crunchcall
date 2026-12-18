@@ -29,7 +29,7 @@ Base URL after deploy:
 
 `https://<project-ref>.supabase.co/functions/v1/meetings`
 
-Netlify rewrites `/api/meetings` and `/api/meetings/*` to the meetings function, and `/meetings/*` to the site shell for the viewer.
+Netlify (`netlify.toml`) proxies `/api/meetings` and `/api/meetings/*` to `.../functions/v1/meetings/api/meetings`, and rewrites `/meetings/*` to the site shell for the viewer.
 
 All routes require `Authorization: Bearer <supabase-user-jwt>`.
 
@@ -38,7 +38,9 @@ All routes require `Authorization: Bearer <supabase-user-jwt>`.
 | `GET` | `/api/meetings?workspaceId=` | List meetings (newest first). Omit `workspaceId` to use the personal workspace (created on first call). |
 | `POST` | `/api/meetings` | Create a meeting (`workspaceId`, `title`, `status`, optional `clientId`, metadata). |
 | `GET` | `/api/meetings/:id` | Meeting plus `notes`, `utterances`, `actionItems`. `:id` is the cloud UUID. |
-| `POST` | `/api/meetings/sync/upload` | Upsert by desktop `meeting.id` / `clientId` and replace child rows. A `ready` meeting with no summary is noted automatically. |
+| `DELETE` | `/api/meetings/:id` | Delete the cloud meeting. Child notes, utterances, action items, and recordings cascade. |
+| `POST` | `/api/meetings/sync/upload` | Upsert by desktop `meeting.id` / `clientId`. Notes are last-write-wins; utterances are append-only. A `ready` meeting with no summary is noted automatically. |
+| `POST` | `/api/meetings/sync/delete` | Delete by desktop `clientId`. Missing rows return `{ "ok": true, "deleted": false }`. |
 | `POST` | `/api/meetings/:id/generate` | Rewrite summary, takeaways, and action items from the stored transcript. Meeting must be `ready`. |
 | `POST` | `/api/meetings/ask` | Answer a question over Postgres full-text search. Citations point at meetings and utterances. |
 
@@ -156,6 +158,14 @@ Desktop Ask does not copy the on-device writer key into this request. Signed-in 
 `https://annotated.click/meetings/<cloud uuid>` is a read-only page for a signed-in workspace member (`SiteShell`). It loads `GET /api/meetings/:id`.
 
 Public share links (a token that works while signed out) are not in this phase. Add a share-token column and an unauthenticated read before sending those links.
+
+### Conflict policy
+
+`notes.updatedAt` is milliseconds. The stored note is replaced only when the incoming timestamp is greater than or equal to `notes.updated_at`. Action items are replaced in the same case so they stay with the winning note.
+
+Utterances are never deleted by upload. A line is inserted when its `id` is not already stored as `utterances.client_id`.
+
+The schema has no retention-days column. Delete-everywhere is the cascade delete above. See [DESKTOP_SYNC.md](./DESKTOP_SYNC.md).
 
 ## Deploy
 
