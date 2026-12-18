@@ -3,7 +3,7 @@ import type { LicenseStatus } from '../desktop'
 import { isUnlocked, shouldAskForLicense } from './licenseGate'
 
 export const SITE_URL = 'https://annotated.click'
-export const BUY_URL = 'https://annotated.click/buy'
+export const BUY_URL = 'https://annotated.click/buy?plan=pro_monthly'
 export const ACCOUNT_URL = 'https://annotated.click/account'
 
 export function useLicense() {

@@ -15,6 +15,11 @@ alter table public.integrations add constraint integrations_provider_check check
     'outlook',
     'asana',
     'monday',
-    'zoho'
+    'zoho',
+    'folk',
+    'intercom',
+    'plain',
+    'posthog',
+    'ashby'
   ]::text[])
 );

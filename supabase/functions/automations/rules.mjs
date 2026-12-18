@@ -11,6 +11,11 @@ const CONNECTORS = new Set([
   'asana',
   'monday',
   'zoho',
+  'folk',
+  'intercom',
+  'plain',
+  'posthog',
+  'ashby',
 ])
 
 const TRIGGER_ALIASES = {

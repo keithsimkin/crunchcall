@@ -8,6 +8,8 @@ export type MeetingSyncMeeting = {
   status: string
   createdAt: number
   updatedAt: number
+  source: string
+  preview: string
 }
 
 export type MeetingSyncNotes = {
@@ -26,8 +28,16 @@ export type MeetingSyncUtterance = {
   seq: number
 }
 
+export type MeetingSyncAction = {
+  id: string
+  text: string
+  owner: string | null
+  due: string | null
+}
+
 export type MeetingSyncPayload = {
   meeting: MeetingSyncMeeting
   notes: MeetingSyncNotes | null
   utterances: MeetingSyncUtterance[]
+  actions: MeetingSyncAction[]
 }

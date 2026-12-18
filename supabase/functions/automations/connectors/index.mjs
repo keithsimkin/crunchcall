@@ -10,6 +10,11 @@ import * as outlook from './outlook.mjs'
 import * as asana from './asana.mjs'
 import * as monday from './monday.mjs'
 import * as zoho from './zoho.mjs'
+import * as folk from './folk.mjs'
+import * as intercom from './intercom.mjs'
+import * as plain from './plain.mjs'
+import * as posthog from './posthog.mjs'
+import * as ashby from './ashby.mjs'
 import { openCredentials, parseAccessToken } from '../secrets.mjs'
 
 const MAP = {
@@ -25,6 +30,11 @@ const MAP = {
   asana,
   monday,
   zoho,
+  folk,
+  intercom,
+  plain,
+  posthog,
+  ashby,
 }
 
 export function getConnector(name) {

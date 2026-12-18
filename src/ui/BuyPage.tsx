@@ -10,12 +10,7 @@ import {
   takeAuthError,
   type AuthSession,
 } from './siteAuth'
-import {
-  normalizeCheckoutPlan,
-  PRO_PLANS,
-  UNLOCK_PC_PLANS,
-  type CheckoutPlanId,
-} from './unlockPlans'
+import { normalizeCheckoutPlan, PRO_PLANS, type CheckoutPlanId } from './unlockPlans'
 
 type BuyPhase = 'opening' | 'owned' | 'error'
 
@@ -28,7 +23,7 @@ function previewPhase(): BuyPhase | null {
 }
 
 function planFromLocation(): CheckoutPlanId {
-  if (typeof window === 'undefined') return 'unlock1'
+  if (typeof window === 'undefined') return 'pro_monthly'
   return normalizeCheckoutPlan(new URLSearchParams(window.location.search).get('plan'))
 }
 
@@ -128,7 +123,7 @@ export function BuyPage() {
     }
   }, [preview, planId])
 
-  const ownedLabel = planId.startsWith('pro') ? 'You already have Pro' : 'You already have Unlock'
+  const ownedLabel = 'You already have Pro'
 
   return (
     <SiteShell tone="auth">
@@ -158,13 +153,6 @@ export function BuyPage() {
                 disabled={busy}
                 onChange={(event) => setPlanId(normalizeCheckoutPlan(event.target.value))}
               >
-                <optgroup label="Unlock · one time">
-                  {UNLOCK_PC_PLANS.map((plan) => (
-                    <option key={plan.id} value={plan.id}>
-                      {plan.name} — {plan.price} {plan.cadence}
-                    </option>
-                  ))}
-                </optgroup>
                 <optgroup label="Pro · subscription">
                   {PRO_PLANS.map((plan) => (
                     <option key={plan.id} value={plan.id}>

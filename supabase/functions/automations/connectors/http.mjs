@@ -6,14 +6,18 @@ export async function postJson(url, options = {}) {
     ...(options.headers || {}),
   }
   if (options.token) headers.authorization = `Bearer ${options.token}`
+  const method = options.method || 'POST'
+  const init = {
+    method,
+    redirect: 'manual',
+    headers,
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    init.body = options.rawBody !== undefined ? options.rawBody : JSON.stringify(options.body ?? {})
+  }
   let response
   try {
-    response = await fetchImpl(url, {
-      method: options.method || 'POST',
-      redirect: 'manual',
-      headers,
-      body: options.rawBody !== undefined ? options.rawBody : JSON.stringify(options.body ?? {}),
-    })
+    response = await fetchImpl(url, init)
   } catch {
     return { ok: false, status: 0, message: 'network', payload: null }
   }

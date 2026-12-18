@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'bun:test'
+import { zipStore } from '../../../imports/zip.mjs'
 import { handleImports, importsPath } from './worker.mjs'
 import { parseProviderExport } from '../../../imports/providers/index.mjs'
+import { createMemoryMeetings } from '../meetings/worker.mjs'
 import { createMemoryBatches } from './store.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -47,4 +49,45 @@ test('POST stores batch in memory store', async () => {
   const stored = await batches.getBatch('fathom', payload.externalId)
   expect(stored).toBeTruthy()
   expect(stored.normalized.title).toBe(payload.title)
+})
+
+test('signed-in ZIP import writes source=import meetings and batch status', async () => {
+  const batches = createMemoryBatches()
+  const meetings = createMemoryMeetings({ userId: 'user_1', workspaceId: 'ws_1' })
+  const first = fixture('granola.sample.json')
+  const notes = '# Design critique\n\nShorter first-run copy.'
+  const zip = zipStore([
+    { name: 'granola.json', data: JSON.stringify(first) },
+    { name: 'extra.md', data: notes },
+  ])
+  const response = await handleImports(
+    new Request('https://annotated.click/api/imports/granola', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/zip',
+        authorization: 'Bearer sync-token',
+      },
+      body: zip,
+    }),
+    {},
+    { batches, meetings },
+  )
+  expect(response.status).toBe(200)
+  const payload = await response.json()
+  expect(payload.source).toBe('import')
+  expect(payload.applied).toBe(2)
+  const saved = await meetings.listMeetings(['ws_1'])
+  expect(saved).toHaveLength(2)
+  expect(saved.every((row) => row.source === 'import')).toBe(true)
+
+  const listed = await handleImports(
+    new Request('https://annotated.click/api/imports/batches', {
+      headers: { authorization: 'Bearer sync-token' },
+    }),
+    {},
+    { batches, meetings },
+  )
+  const body = await listed.json()
+  expect(body.batches).toHaveLength(2)
+  expect(body.batches.every((row) => row.status === 'applied' && row.meetingId)).toBe(true)
 })

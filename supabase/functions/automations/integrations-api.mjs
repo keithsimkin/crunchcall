@@ -3,9 +3,9 @@ import { inspectAllowedUrl, SALESFORCE_HOSTS, ZOHO_API_HOSTS } from './provider-
 import { encryptSecret, tokenKey } from './secrets.mjs'
 import { inspectWebhookUrl } from './ssrf.mjs'
 
-const PROVIDERS = new Set([...OAUTH_PROVIDERS, 'webhook'])
+const API_KEY_PROVIDERS = ['folk', 'intercom', 'plain', 'posthog', 'ashby']
+const PROVIDERS = new Set([...OAUTH_PROVIDERS, 'webhook', ...API_KEY_PROVIDERS])
 const OAUTH_NAMES = [...OAUTH_PROVIDERS].join('|')
-const TOKEN_NAMES = `${OAUTH_NAMES}|webhook`
 
 function cleanLine(value, max) {
   return String(value || '').replace(/[\u0000\r\n]/g, '').trim().slice(0, max)
@@ -20,6 +20,13 @@ export function cleanConfig(config) {
   if ('titleProperty' in source) out.titleProperty = cleanLine(source.titleProperty, 80)
   if ('email' in source) out.email = cleanLine(source.email, 200)
   if ('webhookUrl' in source) out.webhookUrl = cleanLine(source.webhookUrl, 2000)
+  if ('host' in source) out.host = cleanLine(source.host, 200)
+  if ('distinctId' in source) out.distinctId = cleanLine(source.distinctId, 200)
+  if ('adminId' in source) out.adminId = cleanLine(source.adminId, 40)
+  if ('region' in source) {
+    const region = cleanLine(source.region, 8).toLowerCase()
+    if (region === 'us' || region === 'eu' || region === 'au') out.region = region
+  }
   if ('logNotes' in source) out.logNotes = source.logNotes === true
   if ('instanceUrl' in source) out.instanceUrl = cleanLine(source.instanceUrl, 300)
   if ('apiDomain' in source) out.apiDomain = cleanLine(source.apiDomain, 300)
@@ -28,6 +35,9 @@ export function cleanConfig(config) {
   if ('groupId' in source) out.groupId = cleanLine(source.groupId, 80)
   if ('to' in source) out.to = cleanLine(source.to, 500)
   if ('send' in source) out.send = source.send === true
+  for (const flag of ['logFolk', 'logIntercom', 'logPlain', 'logPosthog', 'logAshby']) {
+    if (flag in source) out[flag] = source[flag] === true
+  }
   return out
 }
 
@@ -91,6 +101,11 @@ async function saveIntegration(store, userId, provider, body, env) {
     const verdict = inspectAllowedUrl(config.apiDomain, ZOHO_API_HOSTS)
     if (!verdict.ok) return { error: verdict.reason, status: 400 }
     config.apiDomain = verdict.url
+  }
+  if (provider === 'posthog' && config.host) {
+    const verdict = inspectWebhookUrl(config.host)
+    if (!verdict.ok) return { error: verdict.reason, status: 400 }
+    config.host = new URL(verdict.url).origin
   }
   const patch = { provider, config }
   if (typeof body.label === 'string') patch.label = cleanLine(body.label, 120)
@@ -157,8 +172,8 @@ export async function handleIntegrationApi(request, path, ctx) {
     return json({ ok: false, reason: 'method' }, 405)
   }
 
-  const tokenPath = new RegExp(`^/api/integrations/(${TOKEN_NAMES})/token$`).exec(path)
-  if (tokenPath) {
+  const tokenPath = /^\/api\/integrations\/([a-z0-9_-]+)\/token$/.exec(path)
+  if (tokenPath && PROVIDERS.has(tokenPath[1])) {
     if (request.method !== 'POST') return json({ ok: false, reason: 'method' }, 405)
     const user = await store.userFromToken(token)
     if (!user) return json({ ok: false, reason: 'auth' }, 401)

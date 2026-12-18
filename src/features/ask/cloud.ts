@@ -82,7 +82,7 @@ export function citationsToPulls(citations: CloudCitation[]): AskPull[] {
 export async function cloudAskContext(): Promise<{ accessToken: string; syncedIds: string[] } | null> {
   try {
     const token = await desktopAccessToken()
-    if (!token?.ok || !token.access_token.trim()) return null
+    if (!token?.access_token.trim()) return null
     return { accessToken: token.access_token, syncedIds: readSyncedMeetingIds() }
   } catch {
     return null
