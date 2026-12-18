@@ -57,7 +57,7 @@ export const settingsItems: { id: SettingsSection; label: string; hint: string; 
     label: 'Cloud',
     hint: 'Account and upload',
     icon: ExportIcon,
-    find: 'cloud sync account sign in magic link upload meeting library save to cloud annotated.click supabase bot recall meet zoom teams schedule',
+    find: 'cloud sync account sign in magic link upload meeting library save to cloud annotated.click supabase calendar auto-join bot google recall meet zoom teams schedule',
   },
 ]
 

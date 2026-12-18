@@ -44,8 +44,10 @@ import {
   readSiteAuthStatus,
   signOutDesktopSite,
 } from './desktopSiteAuth'
+import { DeskImportSection } from './ImportAccess'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
+import { AutoJoinSettings } from './AutoJoinSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -81,7 +83,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click. Finished meetings can upload to your cloud library, or send a Pro bot to Meet, Zoom, or Teams. Listening on this PC stays local.',
+    lede: 'Sign in with the same email as annotated.click. Upload finished meetings to your cloud library, connect Google for auto-join, or send a Pro bot to Meet, Zoom, or Teams. Listening on this PC stays local.',
   },
 }
 
@@ -1170,10 +1172,16 @@ function CloudPage({ settings }: { settings: SettingsHandlers }) {
     return (
       <div className="page-stack">
         <Section label="Cloud library">
-          <Row title="Account" help="Open the Windows app to sign in, upload meetings, or send a Pro bot to a Meet, Zoom, or Teams link.">
+          <Row title="Account" help="Open the Windows app to sign in, upload meetings, connect Google for auto-join, or send a Pro bot to a Meet, Zoom, or Teams link.">
             <span className="pop-value">Desktop app</span>
           </Row>
+          <Row title="Imports" help="Upload a Fathom, Fireflies, Granola, or Read.ai export on your account page.">
+            <a className="btn small ghost" href="/account">
+              Open account
+            </a>
+          </Row>
         </Section>
+        <AutoJoinSettings />
       </div>
     )
   }
@@ -1255,6 +1263,12 @@ function CloudPage({ settings }: { settings: SettingsHandlers }) {
           </button>
         </Row>
       </Section>
+      <DeskImportSection
+        getToken={async () => {
+          const token = await desktopAccessToken()
+          return token?.access_token ?? null
+        }}
+      />
       <Section label="Meeting bot">
         <Row
           title="Meeting link"
@@ -1284,6 +1298,7 @@ function CloudPage({ settings }: { settings: SettingsHandlers }) {
           </div>
         </Row>
       </Section>
+      <AutoJoinSettings />
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>

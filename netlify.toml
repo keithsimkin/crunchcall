@@ -74,6 +74,18 @@ status = 302
 force = true
 
 [[redirects]]
+from = "/api/bot/schedule"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/schedule"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/bot/webhook"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/webhook"
+status = 200
+force = true
+
+[[redirects]]
 from = "/api/meetings"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/meetings/api/meetings"
 status = 200
@@ -86,14 +98,14 @@ status = 200
 force = true
 
 [[redirects]]
-from = "/api/bot/schedule"
-to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/schedule"
+from = "/api/calendar-bot"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/calendar-bot/api/calendar-bot"
 status = 200
 force = true
 
 [[redirects]]
-from = "/api/bot/webhook"
-to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/bot/api/bot/webhook"
+from = "/api/calendar-bot/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/calendar-bot/api/calendar-bot/:splat"
 status = 200
 force = true
 
@@ -110,6 +122,18 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/.well-known/oauth-protected-resource"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/.well-known/oauth-protected-resource"
+status = 200
+force = true
+
+[[redirects]]
+from = "/.well-known/oauth-authorization-server"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/.well-known/oauth-authorization-server"
+status = 200
+force = true
+
+[[redirects]]
 from = "/mcp-hosted"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted"
 status = 200
@@ -120,6 +144,11 @@ from = "/mcp-hosted/*"
 to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted/:splat"
 status = 200
 force = true
+
+[[redirects]]
+from = "/embed/demo"
+to = "/?embed=1"
+status = 302
 
 [[redirects]]
 from = "/buy"
