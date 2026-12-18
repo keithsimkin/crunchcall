@@ -44,6 +44,7 @@ import {
   readSiteAuthStatus,
   signOutDesktopSite,
 } from './desktopSiteAuth'
+import { DeskImportSection } from './ImportAccess'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
 import { AutoJoinSettings } from './AutoJoinSettings'
@@ -1174,6 +1175,11 @@ function CloudPage() {
           <Row title="Account" help="Open the Windows app to sign in, upload meetings, connect Google for auto-join, or send a Pro bot to a Meet, Zoom, or Teams link.">
             <span className="pop-value">Desktop app</span>
           </Row>
+          <Row title="Imports" help="Upload a Fathom, Fireflies, Granola, or Read.ai export on your account page.">
+            <a className="btn small ghost" href="/account">
+              Open account
+            </a>
+          </Row>
         </Section>
         <AutoJoinSettings />
       </div>
@@ -1244,6 +1250,12 @@ function CloudPage() {
           </button>
         </Row>
       </Section>
+      <DeskImportSection
+        getToken={async () => {
+          const token = await desktopAccessToken()
+          return token?.ok ? token.access_token : null
+        }}
+      />
       <Section label="Meeting bot">
         <Row
           title="Meeting link"
