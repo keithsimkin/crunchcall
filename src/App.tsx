@@ -680,7 +680,7 @@ export default function App() {
               <PlugIcon />
               <p className="local-title">Connect</p>
             </span>
-            <p>Claude, Cursor, and others can read notes. Local and read-only.</p>
+            <p>Claude, ChatGPT, and Muse can read notes. Local or hosted.</p>
           </button>
           {update.ready ? (
             <button

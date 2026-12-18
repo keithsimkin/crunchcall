@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { WINDOWS_INSTALLER_URL } from './download'
+import { SiteImportCard } from './ImportAccess'
 import { SiteShell } from './SiteShell'
 import { SUPPORT_EMAIL } from './legalCopy'
 import {
@@ -270,6 +271,8 @@ export function AccountPage() {
           <h1>Your keys</h1>
           <p>One purchase is one Windows PC. Each AppSumo code is another.</p>
         </header>
+
+        <SiteImportCard getToken={async () => (session && session.access_token !== 'preview' ? session.access_token : null)} />
 
         <section className="site-desk-card">
           <h2>Windows</h2>

@@ -97,7 +97,7 @@ Public webhook URL for Recall: `https://annotated.click/api/bot/webhook`.
 
 ## Desktop
 
-Settings → Cloud shows a meeting-link field when the Windows app can sign in. **Send bot** calls `scheduleMeetingBot` in `src/features/bot/schedule.ts`. The Listening settings and WASAPI loopback path are not part of this request.
+Settings → Cloud shows a meeting-link field when the Windows app can sign in. **Send bot** calls `scheduleMeetingBot` in `src/features/bot/schedule.ts`. The same screen can turn on calendar auto-join, which calls this schedule route about two minutes before a meeting. The Listening settings and WASAPI loopback path are not part of this request.
 
 ## Local test
 
@@ -115,7 +115,7 @@ Webhook curls need a valid Svix signature. The unit test signs a sample with the
 - Streaming transcription requested at create time is English. The async fallback uses automatic language detection.
 - The transcript is text in `utterances`. Audio and video files are not copied into Storage.
 - Bot minutes are not metered yet. The gate is active Pro, not a minute cap.
-- Calendar auto-join is still the stub in `docs/CALENDAR_BOT.md`. Its tick does not send a user token, so it cannot pass the Pro check until that worker forwards one.
+- Calendar auto-join (`supabase/functions/calendar-bot`) calls `POST /api/bot/schedule` about two minutes before a meeting and sends that user's bearer token. See [`CALENDAR_BOT.md`](./CALENDAR_BOT.md).
 - Webex links are not accepted.
 - A ready meeting has utterances only. Notes and action items are not generated from the bot transcript here.
 - A Recall outage after Create Bot can leave a `failed` draft meeting and an untracked bot.

@@ -62,6 +62,26 @@ export type SiteAuthSignInResult =
 
 export type SiteAuthSignIn = { ok: true; access_token: string } | { ok: false; error: string }
 
+export type CalendarAutoJoinResult =
+  | { ok: true; connectionId: string; accountEmail: string }
+  | { ok: false; error: string }
+
+export type CalendarAutoJoinStatus = {
+  ok: boolean
+  connected: boolean
+  accountEmail: string | null
+  connectionId: string | null
+}
+
+export type CalendarBotPreferences = {
+  ok: boolean
+  preferences: Record<string, string>
+}
+
+export type CalendarBotPreferenceResult =
+  | { ok: true; eventId: string; preference: string }
+  | { ok: false; error: string }
+
 export type AppNotice = {
   title: string
   body?: string
@@ -159,6 +179,10 @@ declare global {
       siteAuthCancel?: () => Promise<void>
       siteAuthSignOut?: () => Promise<SiteAuthStatus>
       siteAuthToken?: () => Promise<SiteAuthSignIn>
+      enableCalendarAutoJoin?: () => Promise<CalendarAutoJoinResult>
+      calendarAutoJoinStatus?: () => Promise<CalendarAutoJoinStatus>
+      calendarBotPreferences?: () => Promise<CalendarBotPreferences>
+      setCalendarBotPreference?: (eventId: string, preference: string) => Promise<CalendarBotPreferenceResult>
     }
   }
 }

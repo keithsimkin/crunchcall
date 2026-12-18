@@ -459,6 +459,30 @@ test('the example oauth file publishes the google client id and leaves the secre
   expect(example.microsoftClientId).toBe('')
 })
 
+test('googleCredential reads the sealed refresh token for auto-join registration', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crunchcall-cal-'))
+  temps.push(dir)
+  const file = path.join(dir, 'accounts.json')
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      version: 1,
+      google: { account: 'you@annotated.click', refresh: seal('1//desktop-refresh') },
+      microsoft: null,
+    }),
+  )
+  const accounts = createCalendarAccounts({
+    file,
+    encrypt: seal,
+    decrypt: open,
+    openExternal: async () => {},
+    clientIds: { google: DEFAULT_GOOGLE_CLIENT_ID, googleSecret: 'secret' },
+  })
+  expect(accounts.googleCredential()).toEqual({ account: 'you@annotated.click', refresh: '1//desktop-refresh' })
+  accounts.disconnect('google')
+  expect(accounts.googleCredential()).toBeNull()
+})
+
 test('sign-in without a client id explains that this copy is not set up', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crunchcall-cal-'))
   temps.push(dir)

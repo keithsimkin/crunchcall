@@ -517,7 +517,13 @@ function createCalendarAccounts(options) {
     fs.renameSync(temp, file)
   }
 
-  return { status, connect, cancel, list, sync, disconnect }
+  function googleCredential() {
+    const saved = openEntry(readFile().google)
+    if (!saved || !saved.refresh) return null
+    return { account: saved.account, refresh: saved.refresh }
+  }
+
+  return { status, connect, cancel, list, sync, disconnect, googleCredential }
 }
 
 function providerHttpError(provider, result, calendarName) {
