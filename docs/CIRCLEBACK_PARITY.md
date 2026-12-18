@@ -170,7 +170,7 @@ Extend the existing Netlify → Supabase `billing` pattern ([`docs/BILLING.md`](
 - Triggers: `meeting.ready`, `action_item.created`
 - Actions: connector calls above; optional digest
 - Rules stored in `automation_rules`; runs audited in `automation_runs`
-- MCP: keep local stdio MCP ([`docs/MCP.md`](./MCP.md)); add **hosted MCP** (OAuth) for cloud meetings so Claude/ChatGPT match Circleback’s AI-tool story
+- MCP: local stdio ([`docs/MCP.md`](./MCP.md)) plus hosted MCP at `https://annotated.click/mcp-hosted/message` for Claude, ChatGPT, Muse, and any other client ([`docs/INTEGRATIONS.md`](./INTEGRATIONS.md))
 
 **Exit:** One-click Slack + Notion pipelines on every bot meeting.
 

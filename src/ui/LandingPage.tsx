@@ -13,27 +13,29 @@ const mcpDataLeaves = [
 ] as const
 
 const mcpToolLeaves = [
-  { id: 'claude', name: 'Claude', src: '/logos/claude.svg', x: 86, y: 14 },
-  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg', x: 92, y: 38 },
-  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg', x: 92, y: 62 },
-  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg', x: 86, y: 86 },
+  { id: 'claude', name: 'Claude', src: '/logos/claude.svg', x: 84, y: 8 },
+  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg', x: 91, y: 27 },
+  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg', x: 93, y: 46 },
+  { id: 'muse', name: 'Muse', src: '/logos/muse.svg', x: 91, y: 65 },
+  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg', x: 84, y: 84 },
 ] as const
 
 const mcpBranches = [
   { id: 'to-meetings', d: 'M450 240 C340 230 250 150 145 95' },
   { id: 'to-summaries', d: 'M450 240 C320 240 200 240 95 240' },
   { id: 'to-actions', d: 'M450 240 C340 250 250 330 145 385' },
-  { id: 'to-claude', d: 'M450 240 C560 200 680 130 770 80' },
-  { id: 'to-cursor', d: 'M450 240 C580 220 700 195 820 185' },
-  { id: 'to-chatgpt', d: 'M450 240 C580 260 700 285 820 295' },
-  { id: 'to-gemini', d: 'M450 240 C560 280 680 350 770 400' },
+  { id: 'to-claude', d: 'M450 240 C560 160 680 70 750 45' },
+  { id: 'to-cursor', d: 'M450 240 C580 190 700 140 800 135' },
+  { id: 'to-chatgpt', d: 'M450 240 C600 230 720 220 820 225' },
+  { id: 'to-muse', d: 'M450 240 C580 280 700 310 800 315' },
+  { id: 'to-gemini', d: 'M450 240 C560 320 680 390 750 405' },
 ] as const
 
 function ConnectTree() {
   return (
     <figure
       className="lp-mcp-tree"
-      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
+      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, Muse, and Gemini"
     >
       <svg className="lp-mcp-branches" viewBox="0 0 900 480" aria-hidden="true">
         {mcpBranches.map((branch, index) => (
@@ -699,10 +701,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-reveal" id="connect" aria-labelledby="connect-title">
           <Kicker>Connect</Kicker>
-          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read your notes.</h2>
+          <h2 id="connect-title">Let Claude, ChatGPT, and Muse read your notes.</h2>
           <p className="lp-sub">
-            Local MCP serves notes on this PC. Hosted MCP does the same for your synced Pro library — search
-            meetings, open summaries, and pull next steps from the tools you already use, without shipping audio.
+            Local MCP serves notes on this PC. Hosted MCP is the same URL for Claude, ChatGPT, Muse, and any other
+            client — search meetings, open summaries, and pull next steps without shipping audio.
           </p>
           <ConnectTree />
         </section>

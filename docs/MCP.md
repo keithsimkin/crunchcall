@@ -56,6 +56,22 @@ Add the same server to Cursor's MCP settings (`Settings → MCP → Add server`)
 }
 ```
 
+### Muse
+
+Muse uses the same servers as Claude and ChatGPT. In the Muse app, open **Settings → Connectors** and add:
+
+```text
+https://annotated.click/mcp-hosted/message
+```
+
+Muse Code:
+
+```bash
+muse mcp add annotated --url https://annotated.click/mcp-hosted/message --user
+```
+
+Local notes on this PC use the same stdio command as Claude (`crunchcalld mcp --stdio`). Full client steps are in [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
+
 ### Any MCP client
 
 Use the stdio transport with:
@@ -66,6 +82,8 @@ args:    C:\path\to\annotated\mcp\server.ts
 ```
 
 In the packaged app this becomes `crunchcalld mcp --stdio`, with no path to manage.
+
+The hosted server is the same idea over HTTP. Claude, ChatGPT, Muse, Cursor, Gemini, and any other MCP client `POST` JSON-RPC to `https://annotated.click/mcp-hosted/message`. There is no per-client protocol.
 
 ## Tools
 
@@ -98,7 +116,9 @@ In the packaged product, the server will be a Rust stdio companion (see `docs/PL
 
 ## Hosted MCP
 
-The **local** server above is unchanged: `bun run mcp` and `crunchcalld mcp --stdio` still read notes on this PC only. A separate **hosted** HTTP server reads cloud meetings for the signed-in account (including `source=import` rows from [`docs/IMPORTS.md`](IMPORTS.md)).
+The **local** server above is unchanged: `bun run mcp` and `crunchcalld mcp --stdio` still read notes on this PC only. A separate **hosted** HTTP JSON-RPC server reads cloud meetings for the signed-in account (including `source=import` rows from [`docs/IMPORTS.md`](IMPORTS.md)). Any MCP client can call it; the handler does not branch on user agent or app name.
+
+Client setup for Claude, ChatGPT, and Muse: [`docs/INTEGRATIONS.md`](INTEGRATIONS.md).
 
 | | Local (`mcp/server.ts`) | Hosted (`supabase/functions/mcp-hosted`) |
 | --- | --- | --- |
