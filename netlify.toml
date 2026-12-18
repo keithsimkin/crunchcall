@@ -146,6 +146,11 @@ status = 200
 force = true
 
 [[redirects]]
+from = "/embed/demo"
+to = "/?embed=1"
+status = 302
+
+[[redirects]]
 from = "/buy"
 to = "/index.html"
 status = 200
