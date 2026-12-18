@@ -48,6 +48,7 @@ import { DeskImportSection } from './ImportAccess'
 import { ACCOUNT_URL, BUY_URL, SITE_URL, type LicenseDesk } from './useLicense'
 import type { SiteAuthStatus } from '../desktop'
 import { AutoJoinSettings } from './AutoJoinSettings'
+import { AutomationSettings } from './AutomationSettings'
 
 type PlaceId = 'local' | 'cloud' | 'external'
 
@@ -83,7 +84,7 @@ const pages: Record<SettingsSection, { title: string; lede: string }> = {
   },
   cloud: {
     title: 'Cloud',
-    lede: 'Sign in with the same email as annotated.click. Upload finished meetings to your cloud library, connect Google for auto-join, or send a Pro bot to Meet, Zoom, or Teams. Listening on this PC stays local.',
+    lede: 'Sign in with the same email as annotated.click. Upload finished meetings to your cloud library, connect Google for auto-join, send a Pro bot to Meet, Zoom, or Teams, or post notes through automations. Listening on this PC stays local.',
   },
 }
 
@@ -1299,6 +1300,7 @@ function CloudPage({ settings }: { settings: SettingsHandlers }) {
         </Row>
       </Section>
       <AutoJoinSettings />
+      {auth?.signedIn ? <AutomationSettings /> : null}
       {message ? <p className="pop-note">{message}</p> : null}
       {error ? <p className="pop-alert">{error}</p> : null}
     </div>

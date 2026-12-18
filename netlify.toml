@@ -151,6 +151,36 @@ to = "/?embed=1"
 status = 302
 
 [[redirects]]
+from = "/api/automations/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/automations/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/rules"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/rules"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/rules/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/rules/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/integrations"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/integrations"
+status = 200
+force = true
+
+[[redirects]]
+from = "/api/integrations/*"
+to = "https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/automations/api/integrations/:splat"
+status = 200
+force = true
+
+[[redirects]]
 from = "/buy"
 to = "/index.html"
 status = 200

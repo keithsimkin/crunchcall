@@ -1,25 +1,27 @@
-# Automations (Phase 3 foundation)
+# Automations (Phase 3)
 
-Post-meeting automation rules and outbound connectors live behind the Supabase `automations` edge function. This slice is intentionally stubbed: connectors no-op or log unless credentials (or a webhook URL) are present. OAuth consent UIs for Slack, Notion, Linear, and HubSpot are **not** built yet.
+Post-meeting rules deliver a summary and action items to Slack, Notion, Linear, HubSpot, and public webhooks. The Supabase `automations` edge function evaluates rules, calls the connectors, and writes `automation_runs`.
+
+OAuth consent works when that provider's client id and secret are set on the function. Until those live apps exist, paste an access token in Cloud settings or `POST /api/integrations`. Tokens are encrypted before they are stored.
 
 ## Data model
 
 | Table | Purpose |
 | --- | --- |
-| `integrations` | Per-user connector configuration and `credentials_encrypted` placeholder |
+| `integrations` | Per-user connector config and encrypted credentials |
 | `automation_rules` | Named rules with a JSON `rule` document |
-| `automation_runs` | Execution history (written by the edge worker with the service role) |
+| `automation_runs` | Execution history, including skipped enabled rules |
 
-`integrations.credentials_encrypted` is plain text today. **Do not ship production OAuth tokens** until application-level encryption or a vault/KMS integration is in place.
+`integrations.credentials_encrypted` stores `enc:v1:<iv>:<ciphertext>` (AES-GCM). The key is `AUTOMATIONS_TOKEN_KEY`, or a key derived from `SUPABASE_SERVICE_ROLE_KEY` when the dedicated key is unset. Set `AUTOMATIONS_TOKEN_KEY` in production. Legacy plaintext rows are still read. New writes from this API are ciphertext. The API never returns the token.
 
 ## Rule JSON schema
 
-Rules are stored in `automation_rules.rule`. Version `1` shape:
+Rules live in `automation_rules.rule`. Version `1`:
 
 ```json
 {
   "version": 1,
-  "trigger": { "type": "meeting_ready" },
+  "trigger": { "type": "meeting.ready" },
   "conditions": {
     "match": "all",
     "clauses": [
@@ -28,27 +30,23 @@ Rules are stored in `automation_rules.rule`. Version `1` shape:
   },
   "actions": [
     {
-      "connector": "webhook",
+      "connector": "slack",
       "integrationId": "optional-uuid",
-      "options": { "url": "https://example.com/hook" }
+      "options": { "channel": "meetings" }
     }
   ]
 }
 ```
 
-- **trigger**: only `meeting_ready` for now.
-- **conditions** (optional): `match` is `all` (default) or `any`. Clauses support fields `title`, `summary`, `has_action_items`, `project_id`, `tag` with ops `eq`, `neq`, `contains`, `not_contains`, `exists`, `not_exists`.
-- **actions**: one or more outbound steps. `integrationId` is optional; otherwise the first integration for that `connector` is used.
+- **trigger**: `meeting.ready` (alias `meeting_ready`) or `action_item.created` (alias `action_item_created`).
+- **conditions** (optional): `match` is `all` (default) or `any`. Fields: `title`, `summary`, `has_action_items`, `project_id`, `tag`. Ops: `eq`, `neq`, `contains`, `not_contains`, `exists`, `not_exists`.
+- **actions**: one or more of `slack`, `notion`, `linear`, `hubspot`, `webhook`. `integrationId` is optional; otherwise the first integration for that connector is used.
 
-Fetch the canonical schema from the API:
-
-`GET /functions/v1/automations/api/rules/schema` (Bearer token required)
-
-Programmatic export: `automationRuleSchema()` in [`supabase/functions/automations/rules.mjs`](/C:/Users/CORE%20i5/.t3/worktrees/meatola/t3-code-8055c7ad-a6454af57ae48d95/supabase/functions/automations/rules.mjs).
+`GET /functions/v1/automations/api/rules/schema` returns the JSON Schema. `automationRuleSchema()` is in `supabase/functions/automations/rules.mjs`.
 
 ## HTTP API
 
-Base path on Supabase: `/functions/v1/automations`
+Base path on Supabase: `/functions/v1/automations`. annotated.click proxies `/api/rules`, `/api/integrations`, and `/api/automations/*` to that function.
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
@@ -57,38 +55,94 @@ Base path on Supabase: `/functions/v1/automations`
 | GET | `/api/rules/:id` | Bearer | Read rule |
 | PATCH | `/api/rules/:id` | Bearer | Update rule |
 | DELETE | `/api/rules/:id` | Bearer | Delete rule |
-| GET | `/api/rules/schema` | Bearer | JSON Schema for rules |
-| POST | `/api/automations/run` | Bearer | Body: `{ "meetingId": "...", "meeting": { ... } }` |
+| GET | `/api/rules/schema` | Public | JSON Schema for rules |
+| GET | `/api/integrations` | Bearer | List integrations. `hasCredentials` is boolean. No secrets. |
+| POST | `/api/integrations` | Bearer | Upsert by provider. Body: `{ provider, label?, config?, token?, clearCredentials? }` |
+| POST | `/api/integrations/:provider/token` | Bearer | Same upsert. Provider comes from the path. |
+| DELETE | `/api/integrations/:id` | Bearer | Remove one integration |
+| GET | `/api/integrations/:provider/oauth/start` | Bearer | `{ url }` for Slack, Notion, Linear, or HubSpot |
+| GET | `/api/integrations/:provider/oauth/callback` | Signed `state` | Exchanges the code and stores the token. Browser page. |
+| POST | `/api/automations/run` | Bearer | Evaluate enabled rules and write `automation_runs` |
 
-`POST /api/automations/run` loads the caller's enabled rules, evaluates conditions against the meeting payload (or a minimal stub when only `meetingId` is sent), runs connector stubs, and records `automation_runs`.
+Run body:
+
+```json
+{
+  "meetingId": "mtg_1",
+  "event": "meeting.ready",
+  "meeting": {
+    "id": "mtg_1",
+    "title": "Q4 planning",
+    "summary": "We locked scope.",
+    "actionItems": [{ "id": "a1", "text": "Send deck", "owner": "Ada" }],
+    "emails": ["ada@example.com"]
+  },
+  "actionItem": { "id": "a1", "text": "Send deck" }
+}
+```
+
+`event` defaults to `meeting.ready`. `actionItem` is used by `action_item.created` and by Linear, which opens one issue for that item instead of one per action. Callers (the meetings worker, a bot-complete hook, or a manual test) POST this route. Disabled rules are omitted from the audit log. Enabled rules that do not match are stored as `skipped`.
 
 ## Connectors
 
-| Connector | Behavior without credentials | With configuration |
-| --- | --- | --- |
-| `slack` | Skip (log) | Stub log only — **TODO OAuth** |
-| `notion` | Skip (log) | Stub log only — **TODO OAuth** |
-| `linear` | Skip (log) | Stub log only — **TODO OAuth** |
-| `hubspot` | Skip (log) | Stub log only — **TODO OAuth** |
-| `webhook` | Skip if no URL | `POST` JSON `{ event, meeting }` to `integrations.config.webhookUrl` or `actions[].options.url` |
+Each connector posts the meeting title, summary, takeaways, and action items. Missing credentials skip the action. A ciphertext that cannot be opened fails the action.
 
-Modules: [`supabase/functions/automations/connectors/`](/C:/Users/CORE%20i5/.t3/worktrees/meatola/t3-code-8055c7ad-a6454af57ae48d95/supabase/functions/automations/connectors/).
+| Connector | Required config | Delivery |
+| --- | --- | --- |
+| `slack` | `config.channel` or `options.channel` | `chat.postMessage` with the bot token |
+| `notion` | `databaseId` (32 hex digits, dashes optional) | Creates a page in that database. Title property defaults to `Name` (`titleProperty` overrides it). |
+| `linear` | `teamId` | GraphQL `issueCreate`, one issue per action item (or one for the meeting when there are none) |
+| `hubspot` | token; `email` optional | Creates a CRM note. Searches a contact by `options.email`, `config.email`, or `meeting.emails` and associates it when found. |
+| `webhook` | `config.webhookUrl`, `options.url`, or an encrypted URL | `POST` JSON `{ event, meeting, actionItem? }`. `event` is `meeting.summary` or `action_item.created`. |
+
+Webhook targets must be `https` on port 443, with no userinfo. Literal private, loopback, link-local, and metadata addresses are rejected, including `169.254.169.254`, `localhost`, and `*.internal`. When the worker resolves DNS, a name that points at a private address is rejected too. Redirects are not followed. The check does not pin the TCP connection to the resolved address.
+
+## OAuth and admin tokens
+
+Register this redirect URL on each app, with `AUTOMATIONS_PUBLIC_URL` as the origin (default `https://annotated.click`):
+
+| Provider | Redirect | Scopes |
+| --- | --- | --- |
+| Slack | `/api/integrations/slack/oauth/callback` | Bot `chat:write` |
+| Notion | `/api/integrations/notion/oauth/callback` | Public integration, user owner |
+| Linear | `/api/integrations/linear/oauth/callback` | `write` |
+| HubSpot | `/api/integrations/hubspot/oauth/callback` | `crm.objects.contacts.read`, `crm.objects.notes.write` |
+
+Function env:
+
+- `AUTOMATIONS_TOKEN_KEY` — required in production
+- `AUTOMATIONS_PUBLIC_URL` — origin used in redirect URIs
+- `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`
+- `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`
+- `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`
+- `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET`
+
+`GET /api/integrations/:provider/oauth/start` returns `oauth_not_configured` (HTTP 501) until that pair is set. Paste a token instead:
+
+```json
+POST /api/integrations/slack/token
+{ "token": "xoxb-…", "config": { "channel": "meetings" } }
+```
+
+The same body works on `POST /api/integrations` with `"provider": "slack"`. Notion internal integration tokens, Linear personal keys, and HubSpot private-app tokens use the same path. A webhook URL can be `config.webhookUrl` or the `token` field (it is encrypted and still SSRF-checked).
+
+The desktop Cloud settings section edits one rule named "Post meeting notes": enable switch, trigger, Slack channel, Notion database, webhook URL, Linear team, and HubSpot logging. Connect opens the OAuth URL. Token fields call the admin token path.
 
 ## Security notes
 
-- All rule CRUD requires a valid Supabase Auth bearer token; RLS scopes rows to `auth.uid()`.
-- Run history inserts use the service role inside the edge function so clients cannot forge other users' runs.
-- Treat webhook URLs as secrets when they embed tokens; prefer storing them in `credentials_encrypted` once encryption exists.
-- Rate-limit and validate outbound webhook targets before production (SSRF hardening TODO).
+- Rule and integration CRUD use the caller's Supabase Auth bearer token. RLS keeps rows on `auth.uid()`.
+- Run inserts and the OAuth callback use the service role. The callback trusts the HMAC `state` (10 minute expiry), not a browser bearer token.
+- Webhook URLs in `config` are visible to the owning user. Tokens are not.
+- Outbound webhook rate limiting is still a platform concern; this function rejects private targets and redirects.
 
 ## Tests
 
 ```bash
-bun test supabase/functions/automations/automations.test.mjs
+bun test supabase/functions/automations/automations.test.mjs src/features/automations/draft.test.ts
 ```
 
-Covers condition matching and webhook delivery with a mocked `fetch`.
+Connector HTTP is mocked. The suite covers condition matching, both triggers, audited runs, encrypted token storage, Slack OAuth callback, and webhook SSRF.
 
 ## Related docs
 
-`docs/CIRCLEBACK_PARITY.md` is not in this repository yet; Phase 3 automation scope here follows the orchestrated implementation brief (Circleback-style post-meeting pushes).
+Phase 3 scope is in `docs/CIRCLEBACK_PARITY.md`.
