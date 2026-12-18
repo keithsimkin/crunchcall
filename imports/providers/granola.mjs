@@ -1,12 +1,14 @@
+import crypto from 'node:crypto'
 import { normalizeMeetingImport } from '../normalize.mjs'
 
 /**
  * Minimal Granola export: `id`, `title`, `created_at`, `notes_markdown`, `lines[]` or `transcript`.
+ * A markdown-only export (no JSON) becomes a notes meeting.
  * @param {unknown} raw
  */
 export function parseGranolaExport(raw) {
-  const data = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!data || typeof data !== 'object') throw new Error('invalid_payload')
+  const data = coerceGranola(raw)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_payload')
   const lines = Array.isArray(data.lines)
     ? data.lines
     : Array.isArray(data.transcript)
@@ -48,9 +50,31 @@ export function parseGranolaExport(raw) {
             owner: task && typeof task.owner === 'string' ? task.owner : null,
           }))
         : [],
-      rawMarkdown: typeof data.notes_markdown === 'string' ? data.notes_markdown : typeof data.body === 'string' ? data.body : null,
+      rawMarkdown:
+        typeof data.notes_markdown === 'string'
+          ? data.notes_markdown
+          : typeof data.notes === 'string'
+            ? data.notes
+            : typeof data.body === 'string'
+              ? data.body
+              : null,
     },
   })
+}
+
+/** @param {unknown} raw */
+function coerceGranola(raw) {
+  if (typeof raw !== 'string') return raw
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return JSON.parse(trimmed)
+  const heading = trimmed.match(/^#\s+(.+)$/m)
+  const id = `md-${crypto.createHash('sha256').update(trimmed).digest('hex').slice(0, 20)}`
+  return {
+    id,
+    title: (heading && heading[1].trim()) || 'Granola notes',
+    notes_markdown: trimmed,
+  }
 }
 
 /** @param {unknown[]} rows */

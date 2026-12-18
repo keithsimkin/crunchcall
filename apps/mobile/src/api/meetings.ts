@@ -1,33 +1,36 @@
+import type { Meeting, MeetingDetail } from '../types/meeting';
 import { apiRequest } from './client';
-import type { Meeting, UpcomingEvent } from '../types/meeting';
+import { mapMeetingDetail, mapMeetingRow, rowsFromPayload } from './shape';
 
-/**
- * Cloud meetings API (Phase 5+). Endpoints are not live yet; callers fall back to empty lists.
- */
-const MEETINGS_BASE = '/api/meetings';
+export type MeetingListResult = {
+  ok: boolean;
+  meetings: Meeting[];
+  status: number;
+  reason?: string;
+};
 
-export async function listMeetings(): Promise<Meeting[]> {
-  const { ok, data } = await apiRequest<Meeting[] | { meetings?: Meeting[] }>(MEETINGS_BASE, {
-    method: 'GET',
-  });
-  if (!ok || !data) return [];
-  if (Array.isArray(data)) return data;
-  return data.meetings ?? [];
+export type MeetingDetailResult = {
+  ok: boolean;
+  meeting: MeetingDetail | null;
+  status: number;
+  reason?: string;
+};
+
+export async function listMeetings(): Promise<MeetingListResult> {
+  const result = await apiRequest<unknown>('/api/meetings', { method: 'GET' });
+  if (!result.ok) {
+    return { ok: false, meetings: [], status: result.status, reason: result.error };
+  }
+  const meetings = rowsFromPayload(result.data, 'meetings')
+    .map((row) => mapMeetingRow(row))
+    .filter((row): row is Meeting => row != null);
+  return { ok: true, meetings, status: result.status };
 }
 
-export async function getMeeting(id: string): Promise<Meeting | null> {
-  const { ok, data } = await apiRequest<Meeting>(`${MEETINGS_BASE}/${encodeURIComponent(id)}`, {
-    method: 'GET',
-  });
-  return ok && data ? data : null;
-}
-
-export async function listUpcoming(): Promise<UpcomingEvent[]> {
-  const { ok, data } = await apiRequest<UpcomingEvent[] | { events?: UpcomingEvent[] }>(
-    `${MEETINGS_BASE}/upcoming`,
-    { method: 'GET' },
-  );
-  if (!ok || !data) return [];
-  if (Array.isArray(data)) return data;
-  return data.events ?? [];
+export async function getMeeting(id: string): Promise<MeetingDetailResult> {
+  const result = await apiRequest<unknown>(`/api/meetings/${encodeURIComponent(id)}`, { method: 'GET' });
+  if (!result.ok) {
+    return { ok: false, meeting: null, status: result.status, reason: result.error };
+  }
+  return { ok: true, meeting: mapMeetingDetail(result.data), status: result.status };
 }

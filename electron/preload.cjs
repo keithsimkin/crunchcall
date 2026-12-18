@@ -93,6 +93,11 @@ contextBridge.exposeInMainWorld('crunchcall', {
   siteAuthCancel: () => ipcRenderer.invoke('site-auth:cancel'),
   siteAuthSignOut: () => ipcRenderer.invoke('site-auth:sign-out'),
   siteAuthToken: () => ipcRenderer.invoke('site-auth:token'),
+  enableCalendarAutoJoin: () => ipcRenderer.invoke('calendar:auto-join-enable'),
+  calendarAutoJoinStatus: () => ipcRenderer.invoke('calendar:auto-join-status'),
+  calendarBotPreferences: () => ipcRenderer.invoke('calendar:auto-join-preferences'),
+  setCalendarBotPreference: (eventId, preference) =>
+    ipcRenderer.invoke('calendar:auto-join-preference', String(eventId || ''), String(preference || '')),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdate: (callback) => {

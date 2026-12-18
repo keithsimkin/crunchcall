@@ -1,102 +1,58 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { WINDOWS_INSTALLER_URL } from './download'
 import { DownloadIcon, LogoMark } from './icons'
 import { BUY_URL } from './useLicense'
 import { legalCopy, SUPPORT_EMAIL, type LegalKind } from './legalCopy'
+import { LandingProductDemo } from './LandingProductDemo'
 import { buyUrl, PRICING_TIERS, type CheckoutPlanId } from './unlockPlans'
 import './LandingPage.css'
 
-const mcpDataLeaves = [
-  { id: 'meetings', label: 'Meetings', hint: 'list & search', x: 14, y: 18 },
-  { id: 'summaries', label: 'Summaries', hint: 'read notes', x: 8, y: 48 },
-  { id: 'actions', label: 'Next steps', hint: 'owners & dates', x: 14, y: 78 },
+/** MCP clients — left rail (Intray-style icon strip). */
+const mcpClients = [
+  { id: 'claude', name: 'Claude', src: '/logos/claude.svg' },
+  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg' },
+  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg' },
+  { id: 'muse', name: 'Muse', src: '/logos/muse.svg' },
+  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg' },
 ] as const
 
-const mcpToolLeaves = [
-  { id: 'claude', name: 'Claude', src: '/logos/claude.svg', x: 86, y: 14 },
-  { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg', x: 92, y: 38 },
-  { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg', x: 92, y: 62 },
-  { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg', x: 86, y: 86 },
-] as const
-
-const mcpBranches = [
-  { id: 'to-meetings', d: 'M450 240 C340 230 250 150 145 95' },
-  { id: 'to-summaries', d: 'M450 240 C320 240 200 240 95 240' },
-  { id: 'to-actions', d: 'M450 240 C340 250 250 330 145 385' },
-  { id: 'to-claude', d: 'M450 240 C560 200 680 130 770 80' },
-  { id: 'to-cursor', d: 'M450 240 C580 220 700 195 820 185' },
-  { id: 'to-chatgpt', d: 'M450 240 C580 260 700 285 820 295' },
-  { id: 'to-gemini', d: 'M450 240 C560 280 680 350 770 400' },
+/** Call surfaces notes come from — right rail. */
+const mcpSources = [
+  { id: 'zoom', name: 'Zoom', src: '/logos/zoom-mark.svg' },
+  { id: 'meet', name: 'Google Meet', src: '/logos/meet.svg' },
+  { id: 'teams', name: 'Microsoft Teams', src: '/logos/teams.svg' },
+  { id: 'slack', name: 'Slack', src: '/logos/slack.svg' },
 ] as const
 
 function ConnectTree() {
   return (
     <figure
       className="lp-mcp-tree"
-      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
+      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, Muse, and Gemini"
     >
-      <svg className="lp-mcp-branches" viewBox="0 0 900 480" aria-hidden="true">
-        {mcpBranches.map((branch, index) => (
-          <path
-            key={branch.id}
-            className="lp-mcp-branch"
-            d={branch.d}
-            style={{ '--lp-branch-i': String(index) } as CSSProperties}
-          />
+      <div className="lp-mcp-rail" aria-hidden="true">
+        {mcpClients.map((mark) => (
+          <span key={mark.id} className="lp-mcp-mark" title={mark.name}>
+            <img src={mark.src} alt="" />
+          </span>
         ))}
-      </svg>
-
-      <div className="lp-mcp-hub">
-        <span className="lp-mcp-hub-mark">
-          <LogoMark size={28} />
-        </span>
-        <span className="lp-mcp-hub-copy">
-          <strong>MCP</strong>
-          <small>Local or hosted</small>
-        </span>
       </div>
 
-      {mcpDataLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-data"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-dot" aria-hidden="true" />
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.label}</strong>
-            <small>{leaf.hint}</small>
-          </span>
-        </div>
-      ))}
+      <span className="lp-mcp-fade is-to-hub" aria-hidden="true" />
 
-      {mcpToolLeaves.map((leaf, index) => (
-        <div
-          key={leaf.id}
-          className="lp-mcp-leaf is-tool"
-          style={
-            {
-              left: `${leaf.x}%`,
-              top: `${leaf.y}%`,
-              '--lp-leaf-i': String(index + mcpDataLeaves.length),
-            } as CSSProperties
-          }
-        >
-          <span className="lp-mcp-leaf-tile">
-            <img src={leaf.src} alt="" />
+      <span className="lp-mcp-hub" title="annotated MCP — local or hosted">
+        <LogoMark size={28} />
+      </span>
+
+      <span className="lp-mcp-fade is-from-hub" aria-hidden="true" />
+
+      <div className="lp-mcp-rail" aria-hidden="true">
+        {mcpSources.map((mark) => (
+          <span key={mark.id} className="lp-mcp-mark" title={mark.name}>
+            <img src={mark.src} alt="" />
           </span>
-          <span className="lp-mcp-leaf-copy">
-            <strong>{leaf.name}</strong>
-            <small>MCP client</small>
-          </span>
-        </div>
-      ))}
+        ))}
+      </div>
     </figure>
   )
 }
@@ -116,17 +72,17 @@ const noteCopy: Record<
   { title: string; body: string[]; email?: boolean }
 > = {
   data: {
-    title: 'Local when you want it',
+    title: 'Your account, your notes',
     body: [
-      'Local mode keeps capture, transcription, and the first draft of your notes on this Windows PC — no account required.',
-      'Pro sync and the optional meeting bot store cloud meetings in your annotated account. Bring-your-own keys still only see text.',
+      'annotated is a subscription product. Sign in to sync meetings, notes, and action items to your account.',
+      'Desktop capture can stay on-device for the first draft; Pro sync and the optional meeting bot store cloud meetings in your annotated account. Bring-your-own keys still only see text.',
     ],
   },
   nobot: {
     title: 'Bot optional',
     body: [
-      'Local capture never joins Zoom, Meet, Teams, or Webex as a guest — it listens on this PC.',
-      'Pro can send a cloud bot when you want calendar auto-join or capture without the desktop app running.',
+      'Desktop capture listens on this PC and never joins Zoom, Meet, Teams, or Webex as a guest.',
+      'Your subscription can also send a cloud bot when you want calendar auto-join or capture without the desktop app running.',
     ],
   },
   support: {
@@ -259,7 +215,7 @@ const plans: {
   cta: tier.cta,
   featured: tier.featured,
   recommend: tier.recommend,
-  buy: tier.id === 'unlock' || tier.id === 'pro',
+  buy: Boolean(tier.checkoutPlan),
   checkoutPlan: tier.checkoutPlan,
   items: tier.items,
 }))
@@ -525,8 +481,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               Capture your way.
             </h1>
             <p>
-              Meeting notes with live coaching, Ask, automations, and an optional cloud bot — or stay fully local on
-              this PC with no account. Transcribe while you talk, land owners and next steps when you hang up, and
+              Meeting notes with live coaching, Ask, automations, and an optional cloud bot — one subscription for
+              Windows and the cloud. Transcribe while you talk, land owners and next steps when you hang up, and
               search everything later.
             </p>
             <div className="lp-hero-actions">
@@ -550,13 +506,13 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
             <img src="/landing/moss-hero.jpg" alt="" />
             <div className="lp-device-wrap">
               <figure className="lp-viewport">
-                <img
-                  src="/landing/shot-hero.png?v=home"
-                  alt="annotated on Home, the meeting history on this PC, in a Windows window."
+                <LandingProductDemo
+                  fallbackSrc="/landing/shot-hero.png?v=home"
+                  fallbackAlt="annotated on Home, the meeting history on this PC, in a Windows window."
                 />
                 <figcaption className="lp-sr">
                   annotated on Home. Meeting history stays on this PC. The window has the Windows minimize, maximize,
-                  and close buttons.
+                  and close buttons. Interactive product demo when the frame loads.
                 </figcaption>
               </figure>
             </div>
@@ -587,9 +543,9 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
             About annotated
           </h2>
           <p>
-            annotated is no longer only a local notepad. Local still runs on this PC with no account and no guest in
-            the call. Pro adds a cloud library, an optional meeting bot, calendar auto-join, imports, automations, and
-            Ask across synced history — while Unlock keeps one-time live coaching on Windows.
+            annotated is a subscription notepad for Windows and the cloud. Capture on the desktop or with an optional
+            meeting bot, keep a synced library, run automations, and Ask across your history — with live coaching while
+            the call is still open.
           </p>
           <div className="lp-stats">
             <article>
@@ -597,12 +553,12 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <span>Capture paths: desktop or bot</span>
             </article>
             <article>
-              <strong>Local</strong>
-              <span>Still free, still on this PC</span>
+              <strong>Pro</strong>
+              <span>One subscription for the full product</span>
             </article>
             <article>
-              <strong>Pro</strong>
-              <span>Sync, bot, and workflow tools</span>
+              <strong>Live</strong>
+              <span>Coaching mid-call on Windows</span>
             </article>
           </div>
         </section>
@@ -610,10 +566,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
         <section id="product" className="lp-reveal" aria-labelledby="product-title">
           <div className="lp-block">
             <Kicker>Capabilities</Kicker>
-            <h2 id="product-title">Coaching in the call. Notes after. Cloud when you need it.</h2>
+            <h2 id="product-title">Coaching in the call. Notes after. Cloud with the same plan.</h2>
             <p className="lp-sub">
               Live cues while the call is still open. Notes and owners when it is over. Ask, sync, and workflow tools
-              when the work leaves this PC.
+              across your subscribed library.
             </p>
           </div>
           <div className="lp-feature-scene">
@@ -638,8 +594,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <article className={arrived === 'notes' || arrived === 'product' ? 'lp-feature-card is-arrived' : 'lp-feature-card'} id="notes">
                 <h3>Notes that land</h3>
                 <p>
-                  Summary, owners, and due dates, searchable on this PC. Export Markdown when you want to share the
-                  notes, not the whole transcript.
+                  Summary, owners, and due dates in your library. Export Markdown when you want to share the notes,
+                  not the whole transcript.
                 </p>
                 <div className="lp-shot lp-shot-zoom">
                   <img
@@ -661,8 +617,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <div className="lp-ask-copy">
                 <h3>Ask your notes</h3>
                 <p>
-                  The chat bar answers from meetings, notes, actions, and calendar — locally on this PC, or across
-                  your synced Pro library. Tag a person, project, skill, or meeting when you want a tighter answer.
+                  The chat bar answers from meetings, notes, actions, and calendar across your Pro library. Tag a
+                  person, project, skill, or meeting when you want a tighter answer.
                 </p>
                 <ul className="lp-ask-points">
                   <li>Who owns the open next steps?</li>
@@ -684,8 +640,8 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           <Kicker>Tools & skills</Kicker>
           <h2 id="toolkit-title">The rest of the meeting stack, not just the notepad.</h2>
           <p className="lp-sub">
-            Local keeps privacy simple. Pro layers on the Circleback-class tools teams expect — bot, sync,
-            automations, imports, and Ask skills — without giving up live coaching on Windows.
+            One Pro subscription covers the Circleback-class tools teams expect — bot, sync, automations, imports,
+            and Ask skills — plus live coaching on Windows.
           </p>
           <div className="lp-toolkit">
             {toolkit.map((item) => (
@@ -699,10 +655,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-reveal" id="connect" aria-labelledby="connect-title">
           <Kicker>Connect</Kicker>
-          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read your notes.</h2>
+          <h2 id="connect-title">Let Claude, ChatGPT, and Muse read your notes.</h2>
           <p className="lp-sub">
-            Local MCP serves notes on this PC. Hosted MCP does the same for your synced Pro library — search
-            meetings, open summaries, and pull next steps from the tools you already use, without shipping audio.
+            MCP serves your subscribed library to Claude, ChatGPT, Muse, and any other client — search meetings,
+            open summaries, and pull next steps without shipping audio.
           </p>
           <ConnectTree />
         </section>
@@ -712,7 +668,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           <h2 id="compare-title">Next to Circleback and the other notepads.</h2>
           <p className="lp-sub">
             Circleback is the cloud notetaker with bot, automations, and company search. annotated matches that lane
-            on Pro, keeps a true Local path, and still ships live coaching Unlock on Windows.
+            on a single Pro subscription — and still ships live coaching mid-call on Windows.
           </p>
           <div className="lp-compare-scroll">
             <table className="lp-compare">
@@ -722,7 +678,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                     <span className="lp-sr">Point of comparison</span>
                   </th>
                   <BrandHead name="annotated" us />
-                  <BrandHead name="Circleback" />
+                  <BrandHead name="Circleback" src="/logos/circleback.png" />
                   <BrandHead name="Granola" src="/logos/granola.png" />
                   <BrandHead name="Otter" src="/logos/otter.svg" />
                   <BrandHead name="Fireflies" src="/logos/fireflies.svg" />
@@ -731,19 +687,11 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
               <tbody>
                 <tr>
                   <th scope="row">Meeting bot</th>
-                  <td className="is-us">Optional (Pro)</td>
+                  <td className="is-us">Optional</td>
                   <CompareMark yes />
                   <CompareMark yes={false} />
                   <td>Often</td>
                   <td>Often</td>
-                </tr>
-                <tr>
-                  <th scope="row">Local / no-account mode</th>
-                  <CompareMark us yes />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
                 </tr>
                 <tr>
                   <th scope="row">Live coaching mid-call</th>
@@ -755,7 +703,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 </tr>
                 <tr>
                   <th scope="row">Cloud Ask / search</th>
-                  <td className="is-us">Pro</td>
+                  <CompareMark us yes />
                   <CompareMark yes />
                   <td>Cloud chat</td>
                   <td>Cloud chat</td>
@@ -763,23 +711,15 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 </tr>
                 <tr>
                   <th scope="row">Automations (Slack, CRM…)</th>
-                  <td className="is-us">Pro</td>
+                  <CompareMark us yes />
                   <CompareMark yes />
                   <CompareMark yes={false} />
                   <td>Yes</td>
                   <td>Yes</td>
                 </tr>
                 <tr>
-                  <th scope="row">One-time Unlock option</th>
-                  <CompareMark us yes />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                  <CompareMark yes={false} />
-                </tr>
-                <tr>
                   <th scope="row">How you pay</th>
-                  <td className="is-us">Free · $35 once · Pro sub</td>
+                  <td className="is-us">Subscription</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
                   <td>Subscription</td>
@@ -796,11 +736,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-pricing lp-reveal" id="pricing" aria-labelledby="pricing-title">
           <Kicker>Pricing</Kicker>
-          <h2 id="pricing-title">Local free. Unlock once. Pro when you need the account.</h2>
+          <h2 id="pricing-title">One product. Subscription only.</h2>
           <p className="lp-sub">
-            Local notes need no account. Unlock is a one-time purchase for coaching and export on this PC (1–3 machine
-            SKUs), with a seven-day trial in the app. Pro is the subscription for sync, meeting bot, automations, and
-            cloud Ask.
+            Pro covers live coaching, desktop capture, optional meeting bot, sync, automations, and Ask. Choose monthly
+            or annual when checkout is configured — same app either way.
           </p>
           <div className="lp-plans">
             {plans.map((plan) => (
@@ -866,13 +805,13 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 annotated
               </p>
               <p>
-                AI meeting notes for Windows and the cloud. Stay local with no account, or go Pro for bot, sync,
-                automations, and Ask across your library.
+                AI meeting notes for Windows and the cloud. One Pro subscription for coaching, bot, sync, automations,
+                and Ask across your library.
               </p>
             </div>
             <div className="lp-footer-aside">
-              <p className="lp-footer-kicker">Your choice</p>
-              <p>Local on this PC, Unlock for live coaching, Pro when the notes need to leave the machine.</p>
+              <p className="lp-footer-kicker">Subscription</p>
+              <p>Monthly or annual Pro — the full notepad, not a free local tier.</p>
             </div>
           </div>
           <div className="lp-footer-links">
@@ -945,7 +884,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
                 Terms of service
               </button>
               <button type="button" onClick={() => setInfo({ kind: 'note', id: 'data' })}>
-                Local when you want it
+                Your account, your notes
               </button>
               <button type="button" onClick={() => setInfo({ kind: 'note', id: 'nobot' })}>
                 Bot optional
@@ -970,7 +909,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
           </div>
           <div className="lp-footer-base">
             <p>© 2026 annotated · annotated.click</p>
-            <p>Windows-first · Local free · Pro optional</p>
+            <p>Windows-first · Pro subscription</p>
           </div>
           <a className="lp-footer-badge" href="https://tinylaunch.com" target="_blank" rel="noopener">
             <img

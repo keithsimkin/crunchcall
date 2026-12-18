@@ -192,6 +192,12 @@ async function meetingBundle(meeting: EngineMeeting): Promise<MeetingBundle> {
   }
 }
 
+export async function readMeetingBundle(id: string): Promise<MeetingBundle | null> {
+  const meeting = await readMeeting(id)
+  if (!meeting) return null
+  return meetingBundle(meeting)
+}
+
 /** Most recently finished meeting on this PC (not live). */
 export async function readLastFinishedMeeting(): Promise<MeetingBundle | null> {
   if (engineAvailable()) {

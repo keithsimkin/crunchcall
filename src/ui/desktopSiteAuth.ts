@@ -1,4 +1,4 @@
-import type { SiteAuthSignIn, SiteAuthSignInResult, SiteAuthStatus } from '../desktop'
+import type { SiteAuthSignInResult, SiteAuthStatus } from '../desktop'
 
 export function desktopSiteAuthAvailable(): boolean {
   return typeof window !== 'undefined' && Boolean(window.crunchcall?.siteAuthStatus)
@@ -26,7 +26,7 @@ export async function signOutDesktopSite(): Promise<SiteAuthStatus | null> {
   return run()
 }
 
-export async function desktopAccessToken(): Promise<SiteAuthSignIn | null> {
+export async function desktopAccessToken(): Promise<{ access_token: string } | null> {
   const read = window.crunchcall?.siteAuthToken
   if (!read) return null
   const result = await read()
