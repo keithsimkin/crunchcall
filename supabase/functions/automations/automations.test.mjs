@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test'
+import { sendSummary as ashbySend } from './connectors/ashby.mjs'
+import { sendSummary as folkSend } from './connectors/folk.mjs'
 import { sendSummary as hubspotSend } from './connectors/hubspot.mjs'
+import { sendSummary as intercomSend } from './connectors/intercom.mjs'
 import { sendSummary as linearSend } from './connectors/linear.mjs'
 import { sendSummary as notionSend } from './connectors/notion.mjs'
+import { sendSummary as plainSend } from './connectors/plain.mjs'
+import { sendSummary as posthogSend } from './connectors/posthog.mjs'
 import { sendSummary as slackSend } from './connectors/slack.mjs'
 import { sendSummary as webhookSend } from './connectors/webhook.mjs'
 import { encryptSecret, openCredentials } from './secrets.mjs'
@@ -257,6 +262,164 @@ test('hubspot logs a note and links a contact by email', async () => {
   expect(calls[0].body.filterGroups[0].filters[0].value).toBe('ada@example.com')
   expect(calls[1].body.properties.hs_note_body).toContain('Send deck')
   expect(calls[1].body.associations[0].to.id).toBe('contact_9')
+})
+
+test('folk writes a note on the person matched by email', async () => {
+  const calls = []
+  const result = await folkSend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_folk', provider: 'folk', config: {}, credentialsEncrypted: 'folk-key' },
+    {},
+    {
+      accessToken: 'folk-key',
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), method: init.method, body: init.body })
+        if (String(url).includes('/v1/people')) {
+          return Response.json({ data: { items: [{ id: 'per_55175e81-9a52-4ac3-930e-82792c23499b' }] } })
+        }
+        return Response.json({ data: { id: 'nte_1' } })
+      },
+    },
+  )
+  expect(result).toEqual({ provider: 'folk', status: 'ok', message: 'note' })
+  expect(calls[0].method).toBe('GET')
+  expect(calls[0].body).toBeUndefined()
+  expect(calls[0].url).toContain('filter[emails][eq]=ada%40example.com')
+  expect(JSON.parse(calls[1].body).entity.id).toBe('per_55175e81-9a52-4ac3-930e-82792c23499b')
+  expect(JSON.parse(calls[1].body).content).toContain('Send deck')
+})
+
+test('folk skips when no person matches', async () => {
+  const result = await folkSend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_folk', provider: 'folk', config: {}, credentialsEncrypted: 'folk-key' },
+    {},
+    {
+      accessToken: 'folk-key',
+      fetchImpl: async () => Response.json({ data: { items: [] } }),
+    },
+  )
+  expect(result).toEqual({ provider: 'folk', status: 'skipped', message: 'no_person' })
+})
+
+test('intercom notes an open conversation for the contact', async () => {
+  const calls = []
+  const result = await intercomSend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_ic', provider: 'intercom', config: { region: 'eu' }, credentialsEncrypted: 'ic-token' },
+    {},
+    {
+      accessToken: 'ic-token',
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null })
+        if (String(url).endsWith('/contacts/search')) return Response.json({ data: [{ id: 'contact_1' }] })
+        if (String(url).endsWith('/me')) return Response.json({ id: 'admin_9' })
+        if (String(url).endsWith('/conversations/search')) {
+          return Response.json({ conversations: [{ id: 'conv_1', state: 'open' }] })
+        }
+        return Response.json({ id: 'part_1' })
+      },
+    },
+  )
+  expect(result).toEqual({ provider: 'intercom', status: 'ok', message: 'conversation_note' })
+  expect(calls[0].url).toBe('https://api.eu.intercom.io/contacts/search')
+  expect(calls[3].url).toBe('https://api.eu.intercom.io/conversations/conv_1/reply')
+  expect(calls[3].body.message_type).toBe('note')
+  expect(calls[3].body.admin_id).toBe('admin_9')
+  expect(calls[3].body.body).toContain('We locked scope.')
+})
+
+test('plain upserts the customer and creates a thread', async () => {
+  const calls = []
+  const result = await plainSend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_plain', provider: 'plain', config: {}, credentialsEncrypted: 'plain-key' },
+    {},
+    {
+      accessToken: 'plain-key',
+      fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body)
+        calls.push({ url, query: body.query, input: body.variables.input })
+        if (body.query.includes('upsertCustomer')) {
+          return Response.json({ data: { upsertCustomer: { customer: { id: 'c_1' }, error: null } } })
+        }
+        return Response.json({ data: { createThread: { thread: { id: 'th_1' }, error: null } } })
+      },
+    },
+  )
+  expect(result).toEqual({ provider: 'plain', status: 'ok', message: 'thread' })
+  expect(calls[0].url).toBe('https://core-api.uk.plain.com/graphql/v1')
+  expect(calls[0].input.identifier.emailAddress).toBe('ada@example.com')
+  expect(calls[1].input.customerIdentifier.customerId).toBe('c_1')
+  expect(calls[1].input.title).toBe('Q4 planning sync')
+  expect(calls[1].input.components[0].componentText.text).toContain('Send deck')
+})
+
+test('posthog captures meeting_ready and rejects a private host', async () => {
+  const calls = []
+  const result = await posthogSend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_ph', provider: 'posthog', config: { host: 'https://eu.posthog.com' }, credentialsEncrypted: 'phc_test' },
+    {},
+    {
+      accessToken: 'phc_test',
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), body: JSON.parse(init.body) })
+        return new Response(null, { status: 200 })
+      },
+    },
+  )
+  expect(result).toEqual({ provider: 'posthog', status: 'ok', message: 'captured' })
+  expect(calls[0].url).toBe('https://eu.i.posthog.com/i/v0/e/')
+  expect(calls[0].body.event).toBe('meeting_ready')
+  expect(calls[0].body.api_key).toBe('phc_test')
+  expect(calls[0].body.distinct_id).toBe('ada@example.com')
+  expect(calls[0].body.properties.summary).toBe('We locked scope.')
+  expect(calls[0].body.properties.meeting_id).toBe('mtg_1')
+  const blocked = await posthogSend(
+    meeting,
+    { id: 'int_ph', provider: 'posthog', config: { host: 'https://127.0.0.1' }, credentialsEncrypted: 'phc_test' },
+    {},
+    { accessToken: 'phc_test', fetchImpl: async () => new Response('no', { status: 200 }) },
+  )
+  expect(blocked).toEqual({ provider: 'posthog', status: 'failed', message: 'ssrf' })
+})
+
+test('ashby notes a matched candidate and skips when nobody matches', async () => {
+  const calls = []
+  const result = await ashbySend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_ash', provider: 'ashby', config: {}, credentialsEncrypted: 'ashby-key' },
+    {},
+    {
+      accessToken: 'ashby-key',
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), authorization: init.headers.authorization, body: JSON.parse(init.body) })
+        if (String(url).endsWith('/candidate.search')) {
+          return Response.json({
+            success: true,
+            results: [{ id: 'cand_1', applicationIds: ['app_1'] }],
+          })
+        }
+        return Response.json({ success: true, results: { id: 'note_1' } })
+      },
+    },
+  )
+  expect(result).toEqual({ provider: 'ashby', status: 'ok', message: 'application_note' })
+  expect(calls[0].authorization).toBe(`Basic ${btoa('ashby-key:')}`)
+  expect(calls[0].body).toEqual({ email: 'ada@example.com', limit: 1 })
+  expect(calls[1].body.candidateId).toBe('cand_1')
+  expect(calls[1].body.note).toContain('Send deck')
+  const missed = await ashbySend(
+    { ...meeting, emails: ['ada@example.com'] },
+    { id: 'int_ash', provider: 'ashby', config: {}, credentialsEncrypted: 'ashby-key' },
+    {},
+    {
+      accessToken: 'ashby-key',
+      fetchImpl: async () => Response.json({ success: true, results: [] }),
+    },
+  )
+  expect(missed).toEqual({ provider: 'ashby', status: 'skipped', message: 'no_match' })
 })
 
 test('webhook blocks private, loopback, and metadata targets', async () => {

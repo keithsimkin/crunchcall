@@ -2,7 +2,18 @@ import { authorizeUrl, exchangeCode, isOAuthProvider, issueState, verifyState } 
 import { encryptSecret, tokenKey } from './secrets.mjs'
 import { inspectWebhookUrl } from './ssrf.mjs'
 
-const PROVIDERS = new Set(['slack', 'notion', 'linear', 'hubspot', 'webhook'])
+const PROVIDERS = new Set([
+  'slack',
+  'notion',
+  'linear',
+  'hubspot',
+  'webhook',
+  'folk',
+  'intercom',
+  'plain',
+  'posthog',
+  'ashby',
+])
 
 function cleanLine(value, max) {
   return String(value || '').replace(/[\u0000\r\n]/g, '').trim().slice(0, max)
@@ -17,7 +28,17 @@ export function cleanConfig(config) {
   if ('titleProperty' in source) out.titleProperty = cleanLine(source.titleProperty, 80)
   if ('email' in source) out.email = cleanLine(source.email, 200)
   if ('webhookUrl' in source) out.webhookUrl = cleanLine(source.webhookUrl, 2000)
+  if ('host' in source) out.host = cleanLine(source.host, 200)
+  if ('distinctId' in source) out.distinctId = cleanLine(source.distinctId, 200)
+  if ('adminId' in source) out.adminId = cleanLine(source.adminId, 40)
+  if ('region' in source) {
+    const region = cleanLine(source.region, 8).toLowerCase()
+    if (region === 'us' || region === 'eu' || region === 'au') out.region = region
+  }
   if ('logNotes' in source) out.logNotes = source.logNotes === true
+  for (const flag of ['logFolk', 'logIntercom', 'logPlain', 'logPosthog', 'logAshby']) {
+    if (flag in source) out[flag] = source[flag] === true
+  }
   return out
 }
 
@@ -71,6 +92,11 @@ async function saveIntegration(store, userId, provider, body, env) {
     const verdict = inspectWebhookUrl(config.webhookUrl)
     if (!verdict.ok) return { error: verdict.reason, status: 400 }
     config.webhookUrl = verdict.url
+  }
+  if (provider === 'posthog' && config.host) {
+    const verdict = inspectWebhookUrl(config.host)
+    if (!verdict.ok) return { error: verdict.reason, status: 400 }
+    config.host = new URL(verdict.url).origin
   }
   const patch = { provider, config }
   if (typeof body.label === 'string') patch.label = cleanLine(body.label, 120)
@@ -137,8 +163,8 @@ export async function handleIntegrationApi(request, path, ctx) {
     return json({ ok: false, reason: 'method' }, 405)
   }
 
-  const tokenPath = /^\/api\/integrations\/(slack|notion|linear|hubspot|webhook)\/token$/.exec(path)
-  if (tokenPath) {
+  const tokenPath = /^\/api\/integrations\/([a-z0-9_-]+)\/token$/.exec(path)
+  if (tokenPath && PROVIDERS.has(tokenPath[1])) {
     if (request.method !== 'POST') return json({ ok: false, reason: 'method' }, 405)
     const user = await store.userFromToken(token)
     if (!user) return json({ ok: false, reason: 'auth' }, 401)

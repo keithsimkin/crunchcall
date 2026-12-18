@@ -48,3 +48,34 @@ test('formFromRemote reads the saved post-meeting rule', () => {
 test('buildRule rejects an empty destination list', () => {
   expect(buildRule(emptyForm(), {}).ok).toBe(false)
 })
+
+test('buildRule includes support and ops connectors when they are enabled', () => {
+  const built = buildRule(
+    {
+      ...emptyForm(),
+      logFolk: true,
+      folkEmail: 'ada@example.com',
+      logIntercom: true,
+      intercomRegion: 'eu',
+      logPlain: true,
+      logPosthog: true,
+      posthogHost: 'https://eu.i.posthog.com',
+      logAshby: true,
+    },
+    { folk: 'int-folk', posthog: 'int-posthog' },
+  )
+  expect(built.ok).toBe(true)
+  if (!built.ok) return
+  expect(built.rule.actions.map((action) => action.connector)).toEqual(['folk', 'intercom', 'plain', 'posthog', 'ashby'])
+  expect(built.rule.actions[0]).toEqual({
+    connector: 'folk',
+    integrationId: 'int-folk',
+    options: { email: 'ada@example.com' },
+  })
+  expect(built.rule.actions[1].options).toEqual({ region: 'eu' })
+  expect(built.rule.actions[3]).toEqual({
+    connector: 'posthog',
+    integrationId: 'int-posthog',
+    options: { host: 'https://eu.i.posthog.com' },
+  })
+})

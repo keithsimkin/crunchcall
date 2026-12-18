@@ -57,7 +57,7 @@ export const settingsItems: { id: SettingsSection; label: string; hint: string; 
     label: 'Cloud',
     hint: 'Account, upload, bot, automations',
     icon: ExportIcon,
-    find: 'cloud sync account sign in magic link upload meeting library save to cloud annotated.click supabase calendar auto-join automations slack notion linear hubspot webhook rule channel database bot google recall meet zoom teams schedule',
+    find: 'cloud sync account sign in magic link upload meeting library save to cloud annotated.click supabase calendar auto-join automations slack notion linear hubspot webhook folk intercom plain posthog ashby rule channel database api key bot google recall meet zoom teams schedule',
   },
 ]
 
