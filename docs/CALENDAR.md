@@ -50,6 +50,10 @@ This repo has no release workflow. When you add one, store these repository secr
 
 The client id may be omitted. The pack script falls back to the public default. The secret must be set for the installed app to offer Connect Google.
 
+## Auto-join worker
+
+The calendar-bot edge function refreshes this same desktop client. Set `CRUNCHCALL_GOOGLE_CLIENT_SECRET` on the Supabase function (optional `CRUNCHCALL_GOOGLE_CLIENT_ID` when it is not the public default). Setup for the worker, lead time, and per-event preferences is in [`CALENDAR_BOT.md`](./CALENDAR_BOT.md).
+
 ## ICS
 
 Calendar and onboarding always show the link field and **Import .ics**. That path does not read the OAuth config. In the desktop app the link block is for Apple, Outlook, or another calendar. In the browser, paste a link or import a file. Google sign-in is desktop-only.

@@ -322,8 +322,10 @@ export function McpScreen() {
           </div>
 
           <p className="mcp-note">
-            Local clients run <code>crunchcalld mcp --stdio</code>. Hosted clients POST JSON-RPC to{' '}
-            <code>https://annotated.click/mcp-hosted/message</code>.
+            Local clients run <code>crunchcalld mcp --stdio</code>. That command reads the same notes database as this
+            app. Cloud meetings, including imports, are a separate server: hosted clients POST JSON-RPC to{' '}
+            <code>https://annotated.click/mcp-hosted/message</code>. Create a signed token on the account page. Turning
+            this switch off does not change that hosted server.
           </p>
         </section>
 
