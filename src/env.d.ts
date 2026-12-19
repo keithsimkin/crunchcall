@@ -7,3 +7,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+declare module '*.mjs' {
+  export function parseProviderExport(provider: string, raw: unknown): unknown
+  const value: Record<string, unknown>
+  export default value
+}

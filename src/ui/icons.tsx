@@ -109,6 +109,34 @@ export function ShortcutIcon() {
   )
 }
 
+export function PeopleIcon() {
+  return (
+    <Stroke>
+      <circle cx="9" cy="8.5" r="3.2" {...pen} />
+      <path d="M3.5 19.5c.7-3 2.9-4.5 5.5-4.5s4.8 1.5 5.5 4.5" {...pen} />
+      <circle cx="17" cy="9.5" r="2.6" {...pen} />
+      <path d="M16 15.2c2.3.3 3.9 1.7 4.5 4.3" {...pen} />
+    </Stroke>
+  )
+}
+
+export function BoltIcon() {
+  return (
+    <Stroke>
+      <path d="M13 3 5 13.5h5L9.5 21 19 10h-5.5L13 3Z" {...pen} />
+    </Stroke>
+  )
+}
+
+export function ImportIcon() {
+  return (
+    <Stroke>
+      <path d="M12 4v11M7.5 11 12 15.5 16.5 11" {...pen} />
+      <path d="M4 19.5h16" {...pen} />
+    </Stroke>
+  )
+}
+
 export function CalendarIcon() {
   return (
     <Stroke>

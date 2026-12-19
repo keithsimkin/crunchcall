@@ -5,6 +5,8 @@ export type ListenHandle = {
   pull: () => Int16Array
   /** Recent peak amplitude from 0 to 1, for level meters. */
   level: () => number
+  /** Downscaled JPEG of the shared screen, when screen capture was requested. */
+  captureFrame?: () => string | null
   stop: () => void
 }
 
@@ -39,11 +41,16 @@ export async function listMicrophones(): Promise<MicOption[]> {
   return [{ id: 'default', name: 'Default' }, ...found]
 }
 
-export async function startListening(options: { mic: boolean; deviceId: string }): Promise<ListenHandle> {
+export async function startListening(options: {
+  mic: boolean
+  deviceId: string
+  /** Keep the shared-screen video track so frames can be captured into notes. */
+  screen?: boolean
+}): Promise<ListenHandle> {
   const streams: MediaStream[] = []
   let label = 'Microphone'
   let kind: ListenHandle['kind'] = 'microphone'
-  const loopback = await openLoopback()
+  const loopback = await openLoopback(options.screen === true)
   if (loopback) {
     streams.push(loopback)
     label = 'Speakers (loopback)'
@@ -82,9 +89,14 @@ export async function startListening(options: { mic: boolean; deviceId: string }
   mute.connect(context.destination)
   const graph: Graph = { context, streams, nodes }
 
+  const captureFrame = loopback?.getVideoTracks().length
+    ? (): string | null => captureStreamFrame(loopback)
+    : undefined
+
   return {
     label,
     kind,
+    captureFrame,
     sampleRate: context.sampleRate,
     pull: () => {
       const chunks = pending.splice(0, pending.length)
@@ -105,13 +117,41 @@ export async function startListening(options: { mic: boolean; deviceId: string }
   }
 }
 
-async function openLoopback(): Promise<MediaStream | null> {
+const frameCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null
+const frameVideo = typeof document !== 'undefined' ? document.createElement('video') : null
+
+function captureStreamFrame(stream: MediaStream): string | null {
+  if (!frameCanvas || !frameVideo) return null
+  try {
+    if (frameVideo.srcObject !== stream) {
+      frameVideo.srcObject = stream
+      frameVideo.muted = true
+      void frameVideo.play().catch(() => {})
+    }
+    const width = frameVideo.videoWidth || 1280
+    const height = frameVideo.videoHeight || 720
+    if (!frameVideo.videoWidth) return null
+    const scale = Math.min(1, 480 / width)
+    frameCanvas.width = Math.max(1, Math.round(width * scale))
+    frameCanvas.height = Math.max(1, Math.round(height * scale))
+    const ctx = frameCanvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(frameVideo, 0, 0, frameCanvas.width, frameCanvas.height)
+    return frameCanvas.toDataURL('image/jpeg', 0.72)
+  } catch {
+    return null
+  }
+}
+
+async function openLoopback(keepVideo = false): Promise<MediaStream | null> {
   const arm = window.crunchcall?.armLoopback
   if (!arm || !navigator.mediaDevices?.getDisplayMedia) return null
   try {
     await arm()
     const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-    for (const track of stream.getVideoTracks()) track.enabled = false
+    if (!keepVideo) {
+      for (const track of stream.getVideoTracks()) track.enabled = false
+    }
     if (stream.getAudioTracks().length === 0) {
       stream.getTracks().forEach((track) => track.stop())
       return null

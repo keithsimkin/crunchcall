@@ -1,6 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { cloudAskContext } from '../features/ask/cloud'
 import { completeAsk } from '../features/ask/complete'
+import {
+  readFramesFor,
+  readPrivateNote,
+  renameSpeaker,
+  savePrivateNote,
+  setActionDone,
+} from '../features/desk/localExtras'
 import { initials, type MeetingRow, type NoteAsk, type ProjectFolder, type RichNotes } from './fixtures'
 
 type NotesScreenProps = {
@@ -18,6 +25,8 @@ type NotesScreenProps = {
   /** Changes when Ask opens this meeting. `jumpLine` is the transcript row to show. */
   jumpNonce?: number
   jumpLine?: string
+  /** Called after a speaker rename so the desk (people lists) can refresh. */
+  onSpeakerRenamed?: () => void
 }
 
 export function NotesScreen({
@@ -34,9 +43,17 @@ export function NotesScreen({
   onStart,
   jumpNonce = 0,
   jumpLine,
+  onSpeakerRenamed,
 }: NotesScreenProps) {
-  const [tab, setTab] = useState<'notes' | 'transcript'>(jumpLine ? 'transcript' : 'notes')
-  const [checked, setChecked] = useState<Set<string>>(() => new Set())
+  const [tab, setTab] = useState<'notes' | 'transcript' | 'private'>(jumpLine ? 'transcript' : 'notes')
+  const [checked, setChecked] = useState<Set<string>>(
+    () => new Set((notes?.actions ?? []).filter((a) => a.done).map((a) => a.id)),
+  )
+  const [privateNote, setPrivateNote] = useState(() => readPrivateNote(meeting.id))
+  const [privateSaved, setPrivateSaved] = useState(false)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [frames] = useState(() => readFramesFor(meeting.id))
   const [messages, setMessages] = useState<NoteAsk[]>(() => notes?.ask ?? [])
   const [draft, setDraft] = useState('')
   const [copied, setCopied] = useState(false)
@@ -74,12 +91,31 @@ export function NotesScreen({
   }
 
   function toggleAction(id: string) {
+    const done = !checked.has(id)
     setChecked((current) => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
+    setActionDone(id, done)
+  }
+
+  function saveSpeakerRename(from: string) {
+    const to = renameDraft.trim()
+    if (!to || to.toLowerCase() === from.toLowerCase()) {
+      setRenaming(null)
+      return
+    }
+    renameSpeaker(meeting.id, from, to)
+    setRenaming(null)
+    onSpeakerRenamed?.()
+  }
+
+  function onPrivateChange(text: string) {
+    setPrivateNote(text)
+    savePrivateNote(meeting.id, text)
+    setPrivateSaved(true)
   }
 
   function openCite(utteranceId: string) {
@@ -191,6 +227,20 @@ export function NotesScreen({
         </div>
       ) : null}
 
+      {!notes ? (
+        <section className="panel private-notes" aria-label="Private notes">
+          <h2>Your private notes</h2>
+          <p className="help">Only on this PC — excluded from sync, Ask, and MCP.{privateSaved ? ' Saved.' : ''}</p>
+          <textarea
+            value={privateNote}
+            onChange={(event) => onPrivateChange(event.target.value)}
+            placeholder="Add your own private notes…"
+            rows={6}
+            aria-label="Private notes for this meeting"
+          />
+        </section>
+      ) : null}
+
       {notes ? (
         <>
           <div className="tabs" role="tablist" aria-label="Meeting">
@@ -211,6 +261,15 @@ export function NotesScreen({
               onClick={() => setTab('transcript')}
             >
               Transcript
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'private'}
+              className={tab === 'private' ? 'tab on' : 'tab'}
+              onClick={() => setTab('private')}
+            >
+              Private notes
             </button>
           </div>
 
@@ -263,6 +322,19 @@ export function NotesScreen({
                   <summary>Markdown preview</summary>
                   <pre>{notes.markdown}</pre>
                 </details>
+                {frames.length ? (
+                  <div className="block screen-frames">
+                    <h2>Screen captures</h2>
+                    <div className="frame-strip">
+                      {frames.map((frame) => (
+                        <figure key={frame.id}>
+                          <img src={frame.image} alt={`Screen capture at ${frame.label}`} />
+                          <figcaption>{frame.label}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               <aside className="panel ask" aria-label="Ask this meeting">
@@ -303,8 +375,24 @@ export function NotesScreen({
                 </form>
               </aside>
             </div>
+          ) : tab === 'private' ? (
+            <section className="panel private-notes" aria-label="Private notes">
+              <h2>Your private notes</h2>
+              <p className="help">
+                Only on this PC. Private notes are excluded from Markdown copy, cloud sync, Ask, and MCP.
+                {privateSaved ? ' Saved.' : ''}
+              </p>
+              <textarea
+                value={privateNote}
+                onChange={(event) => onPrivateChange(event.target.value)}
+                placeholder="Add your own private notes…"
+                rows={10}
+                aria-label="Private notes for this meeting"
+              />
+            </section>
           ) : (
             <section className="panel" aria-label="Transcript">
+              <p className="help transcript-hint">Tap a speaker name to name them everywhere in this meeting.</p>
               <ol className="transcript">
                 {notes.utterances.map((line) => (
                   <li
@@ -322,7 +410,36 @@ export function NotesScreen({
                   >
                     <time>{line.at}</time>
                     <p>
-                      <strong>{line.speaker}</strong>
+                      {renaming === line.speaker ? (
+                        <>
+                          <input
+                            className="speaker-rename"
+                            value={renameDraft}
+                            aria-label={`Name speaker ${line.speaker}`}
+                            autoFocus
+                            onChange={(event) => setRenameDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') saveSpeakerRename(line.speaker)
+                              if (event.key === 'Escape') setRenaming(null)
+                            }}
+                          />
+                          <button type="button" className="btn primary small" onClick={() => saveSpeakerRename(line.speaker)}>
+                            Save
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="speaker-name"
+                          title="Rename speaker in this meeting"
+                          onClick={() => {
+                            setRenaming(line.speaker)
+                            setRenameDraft(line.speaker === 'Room' || line.speaker === 'Speaker' ? '' : line.speaker)
+                          }}
+                        >
+                          {line.speaker}
+                        </button>
+                      )}
                       <span>{line.text}</span>
                     </p>
                   </li>

@@ -7334,6 +7334,53 @@ span.float-ask-trace-chip:hover {
   transform: scale(0.82);
 }
 
+/* --- Actions / People / Automations / Imports / private notes --- */
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent, #171717);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.actions-search { margin-left: auto; }
+.actions-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.action-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--border, #e5e2da);
+  border-radius: 12px; background: var(--panel, #fff);
+}
+.action-row.done .action-text { text-decoration: line-through; opacity: 0.55; }
+.action-row-main { flex: 1; min-width: 0; }
+.people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 16px; }
+.person-card h2 { font-size: 16px; margin: 0; }
+.person-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.person-meetings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.person-meetings li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.private-notes textarea {
+  width: 100%; margin-top: 10px; padding: 12px; border-radius: 10px;
+  border: 1px solid var(--border, #e5e2da); font: inherit; resize: vertical;
+  background: var(--bg, #faf9f6);
+}
+.transcript-hint { margin: 0 0 8px; }
+.speaker-name {
+  border: 0; background: none; padding: 0; margin-right: 8px; font: inherit;
+  font-weight: 700; cursor: pointer; color: inherit; text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.speaker-rename {
+  margin-right: 8px; padding: 2px 8px; border-radius: 6px; font: inherit; font-weight: 600;
+  border: 1px solid var(--border, #e5e2da); max-width: 160px;
+}
+.frame-strip { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.frame-strip figure { margin: 0; width: 180px; }
+.frame-strip img { width: 100%; border-radius: 8px; border: 1px solid var(--border, #e5e2da); display: block; }
+.frame-strip figcaption { font-size: 12px; opacity: 0.65; margin-top: 4px; }
+.live-speaker-input { max-width: 130px; }
+
 .import-batch-list {
   list-style: none;
   margin: 8px 0 0;
