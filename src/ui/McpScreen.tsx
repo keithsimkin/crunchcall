@@ -346,6 +346,19 @@ export function McpScreen() {
         </ul>
       </section>
 
+      <section className="mcp-panel" aria-labelledby="mcp-hosted-title">
+        <div className="panel-h">
+          <h2 id="mcp-hosted-title">Hosted MCP (Pro, signed in)</h2>
+          <span className="muted">Your synced library</span>
+        </div>
+        <p className="mcp-panel-lede">
+          The same tools over HTTPS for signed-in accounts:{' '}
+          <code>https://nnanwekmhkxcwxrbhtld.supabase.co/functions/v1/mcp-hosted/mcp-hosted</code> — send your
+          annotated session token as <code>Authorization: Bearer …</code>. Notes captured with the bot or synced
+          from desktop are searchable there; local-only notes stay on this PC via the server above.
+        </p>
+      </section>
+
       <div className="mcp-grid mcp-grid-bottom">
         <section className="mcp-panel" aria-labelledby="mcp-privacy-title">
           <div className="panel-h">

@@ -297,6 +297,63 @@ export async function finishMeeting(
   writeLocal(desk)
 }
 
+export type ImportedMeetingBundle = {
+  title: string
+  startedAt?: number | null
+  endedAt?: number | null
+  source?: string
+  utterances: { speaker: string; text: string; startedAt?: number | null }[]
+  summary: string
+  takeaways: string[]
+  markdown: string
+  actions: { text: string; owner: string | null; due: string | null }[]
+}
+
+/**
+ * Write an imported meeting (provider export, audio/video file, or bot
+ * transcript) into the desk the same way a finished live meeting lands.
+ * Works against the desktop engine when present, else local storage.
+ */
+export async function importMeetingBundle(bundle: ImportedMeetingBundle): Promise<string> {
+  const title = bundle.title.trim() || 'Imported meeting'
+  const startedAt = bundle.startedAt ?? Date.now()
+  let meetingId: string
+  if (engineAvailable()) {
+    const result = await engineOk('meetings.create', { title, status: 'live', startedAt })
+    if (!result || typeof result !== 'object' || !('id' in result)) throw new Error('Could not create the imported meeting.')
+    meetingId = (result as EngineMeeting).id
+  } else {
+    const meeting: EngineMeeting = {
+      id: `m-${startedAt}-${Math.round(Math.random() * 1e6)}`,
+      title,
+      startedAt,
+      endedAt: bundle.endedAt ?? startedAt,
+      status: 'ready',
+      source: bundle.source ?? 'Import',
+      createdAt: startedAt,
+      updatedAt: Date.now(),
+    }
+    const desk = readLocal()
+    desk.meetings.unshift(meeting)
+    desk.utterances[meeting.id] = []
+    desk.notes[meeting.id] = null
+    desk.actions[meeting.id] = []
+    writeLocal(desk)
+    meetingId = meeting.id
+  }
+  for (const [index, line] of bundle.utterances.entries()) {
+    const at = line.startedAt ?? startedAt + index * 1000
+    await appendUtterance(meetingId, line.speaker || 'Speaker', line.text, at)
+  }
+  await finishMeeting(meetingId, {
+    summary: bundle.summary,
+    takeaways: bundle.takeaways,
+    markdown: bundle.markdown,
+    actions: bundle.actions,
+  })
+  return meetingId
+}
+
 export async function deleteMeeting(id: string): Promise<void> {
   if (engineAvailable()) {
     await engineOk('meetings.delete', { id })

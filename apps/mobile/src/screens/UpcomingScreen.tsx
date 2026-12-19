@@ -14,6 +14,7 @@ import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { listUpcoming } from '../api/meetings';
+import { ComingSoonButton } from '../components/ComingSoonButton';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import type { UpcomingEvent } from '../types/meeting';
 import { colors } from '../theme';
@@ -62,6 +63,12 @@ export function UpcomingScreen({ navigation }: Props) {
       <Text style={styles.sub}>
         Calendar-linked meetings from the cloud API. Empty until /api/meetings/upcoming ships.
       </Text>
+      <View style={styles.recordSoon}>
+        <ComingSoonButton label="Record on this phone" />
+      </View>
+      <Text style={styles.soonNote}>
+        Mobile recording is coming soon. Your synced library below stays up to date on Windows and the web.
+      </Text>
 
       {loading && events.length === 0 ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: 24 }} />
@@ -98,6 +105,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, padding: 20 },
   heading: { color: colors.text, fontSize: 24, fontWeight: '600' },
   sub: { color: colors.muted, fontSize: 14, marginTop: 6, marginBottom: 12 },
+  recordSoon: { marginBottom: 8 },
+  soonNote: { color: colors.muted, fontSize: 13, marginBottom: 12 },
   row: {
     backgroundColor: colors.surface,
     borderRadius: 10,

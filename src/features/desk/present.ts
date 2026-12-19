@@ -1,5 +1,6 @@
 import type { MeetingStatus } from '../meetings/types'
 import { richNotes, type MeetingRow, type NoteAction, type NoteUtterance, type ProjectAccent, type ProjectFolder, type RichNotes } from '../../ui/fixtures'
+import { applySpeakerNames, isActionDone, readActionState, readSpeakerNames } from './localExtras'
 
 export type EngineMeeting = {
   id: string
@@ -7,6 +8,7 @@ export type EngineMeeting = {
   startedAt?: number | null
   endedAt?: number | null
   status: string
+  source?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -75,8 +77,9 @@ export function durationOf(start: number | null | undefined, end: number | null 
   return `${minutes}:${String(remain).padStart(2, '0')}`
 }
 
-export function toUtterance(row: EngineUtterance): NoteUtterance {
-  const speaker = row.speaker?.trim() || 'Speaker'
+export function toUtterance(row: EngineUtterance, speakerMap?: ReturnType<typeof readSpeakerNames>): NoteUtterance {
+  const raw = row.speaker?.trim() || 'Speaker'
+  const speaker = applySpeakerNames(row.meetingId, raw, speakerMap)
   return {
     id: row.id,
     at: clock(row.startedAt || row.createdAt),
@@ -86,12 +89,13 @@ export function toUtterance(row: EngineUtterance): NoteUtterance {
   }
 }
 
-export function toAction(row: EngineAction): NoteAction {
+export function toAction(row: EngineAction, actionState?: ReturnType<typeof readActionState>): NoteAction {
   return {
     id: row.id,
     text: row.text,
     owner: row.owner?.trim() || null,
     due: row.due?.trim() || null,
+    done: isActionDone(actionState ?? readActionState(), row.id),
   }
 }
 
@@ -103,11 +107,13 @@ export function toNotes(
 ): RichNotes | null {
   if (!notes && utterances.length === 0 && actions.length === 0) return null
   const fixture = meetingId ? richNotes[meetingId] : undefined
+  const speakerMap = readSpeakerNames()
+  const actionState = readActionState()
   return {
     summary: notes?.summary ?? '',
     takeaways: notes?.takeaways ?? [],
-    actions: actions.map(toAction),
-    utterances: utterances.map(toUtterance),
+    actions: actions.map((row) => toAction(row, actionState)),
+    utterances: utterances.map((row) => toUtterance(row, speakerMap)),
     // Demo fixtures keep the Ask thread + cite chips; the engine desk has no ask store yet.
     ask: fixture?.ask ?? [],
     sampleReply: fixture?.sampleReply ?? { id: 'unused', role: 'assistant', text: '' },
@@ -122,7 +128,14 @@ export function toRow(
   actions: EngineAction[],
   now = Date.now(),
 ): MeetingRow {
-  const people = [...new Set(utterances.map((line) => line.speaker?.trim() || '').filter((name) => name && name.toLowerCase() !== 'you' && name.toLowerCase() !== 'room'))]
+  const speakerMap = readSpeakerNames()
+  const people = [
+    ...new Set(
+      utterances
+        .map((line) => applySpeakerNames(meeting.id, line.speaker?.trim() || '', speakerMap))
+        .filter((name) => name && name.toLowerCase() !== 'you' && name.toLowerCase() !== 'room'),
+    ),
+  ]
   const stamp = meeting.startedAt || meeting.createdAt
   const placed = whenOf(stamp, now)
   const preview =
@@ -139,7 +152,7 @@ export function toRow(
     preview,
     people,
     topics: [],
-    source: 'This PC',
+    source: meeting.source?.trim() || 'This PC',
     actionCount: actions.length,
   }
 }

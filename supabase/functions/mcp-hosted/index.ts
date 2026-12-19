@@ -19,5 +19,7 @@ edge.serve((request) =>
   handleMcpHosted(request, {
     MCP_HOSTED_DEMO_MEETINGS: read('MCP_HOSTED_DEMO_MEETINGS'),
     MCP_HOSTED_STUB: read('MCP_HOSTED_STUB'),
+    SUPABASE_URL: read('SUPABASE_URL'),
+    SUPABASE_SERVICE_ROLE_KEY: read('SUPABASE_SERVICE_ROLE_KEY'),
   }),
 )

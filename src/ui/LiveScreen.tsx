@@ -5,7 +5,10 @@ import { callEngine, engineAvailable } from '../features/engines/call'
 import { engineById } from '../features/engines/catalog'
 import { appendUtterance, createLiveMeeting, finishMeeting, listUtterances, readMeeting } from '../features/desk/store'
 import { toUtterance, type EngineUtterance } from '../features/desk/present'
+import { runLocalAutomations } from '../features/automations/local'
+import { addScreenFrame, readNoteTemplate, saveNoteTemplate } from '../features/desk/localExtras'
 import { draftFromLines, parseWriterNotes, renderMarkdown } from '../features/notes/draft'
+import { NOTE_TEMPLATES, templateById } from '../features/notes/templates'
 import type { CueId } from './settingsState'
 import { productLive, type LiveLine } from './fixtures'
 
@@ -90,6 +93,9 @@ export function LiveScreen({
   const [cuesOnScreen, setCuesOnScreen] = useState<{ id: string; label: string; message: string }[]>([])
   const [cueCount, setCueCount] = useState(staggerCues ? 0 : 99)
   const [draft, setDraft] = useState('')
+  const [manualSpeaker, setManualSpeaker] = useState('You')
+  const [templateId, setTemplateId] = useState(() => readNoteTemplate())
+  const [captureScreen, setCaptureScreen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(meetingId ?? null)
   const [nubDismissed, setNubDismissed] = useState(false)
@@ -198,7 +204,7 @@ export function LiveScreen({
       listenRef.current?.stop()
       listenRef.current = null
       try {
-        const handle = await startListening({ mic, deviceId: inputDevice })
+        const handle = await startListening({ mic, deviceId: inputDevice, screen: captureScreen })
         if (cancelled) {
           handle.stop()
           return
@@ -221,7 +227,27 @@ export function LiveScreen({
       listenRef.current?.stop()
       listenRef.current = null
     }
-  }, [armed, mic, inputDevice, sessionId, meetingId])
+  }, [armed, mic, inputDevice, sessionId, meetingId, captureScreen])
+
+  useEffect(() => {
+    if (!armed || !captureScreen || !sessionId) return
+    const capture = () => {
+      const image = listenRef.current?.captureFrame?.() ?? null
+      if (!image) return
+      addScreenFrame(sessionId, {
+        id: `frame-${Date.now()}`,
+        at: Date.now(),
+        label: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        image,
+      })
+    }
+    const first = window.setTimeout(capture, 4000)
+    const timer = window.setInterval(capture, 30000)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+    }
+  }, [armed, captureScreen, sessionId])
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -428,7 +454,7 @@ export function LiveScreen({
     const text = draft.trim()
     if (!text) return
     setDraft('')
-    await addLine('You', text)
+    await addLine(manualSpeaker.trim() || 'You', text)
   }
 
   async function end() {
@@ -446,15 +472,15 @@ export function LiveScreen({
     listenRef.current?.stop()
     listenRef.current = null
     const spoken = linesRef.current.map((line) => ({ speaker: line.speaker, text: line.text }))
-    const fallback = draftFromLines(spoken)
-    fallback.markdown = renderMarkdown(title || 'Meeting', fallback.summary, fallback.takeaways, fallback.actions, spoken)
+    const fallback = draftFromLines(spoken, templateId)
+    fallback.markdown = renderMarkdown(title || 'Meeting', fallback.summary, fallback.takeaways, fallback.actions, spoken, templateId)
     let draftNotes = fallback
     const writer = engineById(writerId)
     const writerReady = writer && writer.clientReady && (!writer.needsKey || hasWriterKey)
     if (writerReady && spoken.length && engineAvailable()) {
       const result = await callEngine('writer.complete', {
         moduleId: writerId,
-        system: 'You write meeting notes. Return only JSON with keys summary, takeaways, actions, markdown. actions items have text, owner, due. Use null when owner or due is unknown. Do not invent facts.',
+        system: `You write meeting notes. ${templateById(templateId).instruction} Return only JSON with keys summary, takeaways, actions, markdown. actions items have text, owner, due. Use null when owner or due is unknown. Do not invent facts.`,
         prompt: spoken.map((line) => `${line.speaker}: ${line.text}`).join('\n'),
       })
       if (result.ok) {
@@ -464,6 +490,12 @@ export function LiveScreen({
     }
     try {
       await finishMeeting(id, draftNotes)
+      void runLocalAutomations({
+        id,
+        title: title || 'Meeting',
+        summary: draftNotes.summary,
+        actions: draftNotes.actions,
+      }).catch(() => {})
       onFinished(id)
     } catch (error) {
       setBusy(false)
@@ -534,6 +566,33 @@ export function LiveScreen({
             >
               Mic {mic ? 'on' : 'off'}
             </button>
+            <button
+              type="button"
+              className={captureScreen ? 'chip on' : 'chip'}
+              aria-pressed={captureScreen}
+              title="Capture a frame of the shared screen every 30 seconds into these notes"
+              onClick={() => setCaptureScreen((value) => !value)}
+            >
+              Screen {captureScreen ? 'on' : 'off'}
+            </button>
+            <label className="live-mic-field">
+              <span className="sr">Note template</span>
+              <select
+                className="input-select"
+                value={templateId}
+                aria-label="Note template"
+                onChange={(event) => {
+                  setTemplateId(event.target.value)
+                  saveNoteTemplate(event.target.value)
+                }}
+              >
+                {NOTE_TEMPLATES.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="live-mic-field">
               <span className="sr">Microphone</span>
               <select
@@ -589,6 +648,18 @@ export function LiveScreen({
               void submitLine()
             }}
           >
+            <label className="sr" htmlFor="live-speaker">
+              Speaker name for typed lines
+            </label>
+            <input
+              id="live-speaker"
+              className="live-speaker-input"
+              value={manualSpeaker}
+              onChange={(event) => setManualSpeaker(event.target.value)}
+              placeholder="Speaker"
+              aria-label="Speaker name for typed lines"
+              autoComplete="off"
+            />
             <label className="sr" htmlFor="live-line">
               Add a line
             </label>

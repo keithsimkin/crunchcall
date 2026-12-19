@@ -1,15 +1,18 @@
+import { templateSections } from './templates'
+
 export type NoteDraft = {
   summary: string
   takeaways: string[]
   markdown: string
   actions: { text: string; owner: string | null; due: string | null }[]
+  templateId?: string
 }
 
 const ACTION = /\b(i will|i'll|we'll|we will|will|action|next step|own(?:s|er)?)\b/i
 const TAKE = /\b(decided|agree|agreed|ship|send|deadline|next|lock|move)\b/i
 const DUE = /\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d{1,2}\/\d{1,2})\b/i
 
-export function draftFromLines(lines: { speaker: string; text: string }[]): NoteDraft {
+export function draftFromLines(lines: { speaker: string; text: string }[], templateId = 'general'): NoteDraft {
   const cleaned = lines.map((line) => ({ speaker: line.speaker.trim() || 'Speaker', text: line.text.trim() })).filter((line) => line.text)
   if (cleaned.length === 0) {
     return {
@@ -30,8 +33,8 @@ export function draftFromLines(lines: { speaker: string; text: string }[]): Note
         due: DUE.exec(line.text)?.[0] ?? null,
       })),
   )
-  const markdown = renderMarkdown('Meeting', summary, takeaways, actions, cleaned)
-  return { summary, takeaways, markdown, actions }
+  const markdown = renderMarkdown('Meeting', summary, takeaways, actions, cleaned, templateId)
+  return { summary, takeaways, markdown, actions, templateId }
 }
 
 export function parseWriterNotes(text: string, fallback: NoteDraft): NoteDraft {
@@ -67,11 +70,35 @@ export function parseWriterNotes(text: string, fallback: NoteDraft): NoteDraft {
     const markdown =
       typeof parsed.markdown === 'string' && parsed.markdown.trim()
         ? parsed.markdown.trim()
-        : renderMarkdown('Meeting', summary, takeaways, actions, [])
-    return { summary, takeaways, actions, markdown }
+    : renderMarkdown('Meeting', summary, takeaways, actions, [], fallback.templateId)
+    return { summary, takeaways, actions, markdown, templateId: fallback.templateId }
   } catch {
     return fallback
   }
+}
+
+const SECTION_KEYWORDS: Record<string, string[]> = {
+  'Customer goals': ['need', 'want', 'goal', 'pain', 'problem', 'looking for'],
+  'Objections & risks': ['concern', 'worry', 'risk', 'price', 'cost', 'objection', 'but '],
+  Decisions: ['decided', 'decide', 'agree', 'decision', 'going with', 'will ship'],
+  'Asks & commitments': ['ask', 'asked', 'need', 'commit', 'promised', 'will send', 'follow up'],
+  Status: ['status', 'update', 'progress', 'shipped', 'launched', 'on track'],
+  Risks: ['risk', 'blocked', 'slip', 'delay', 'concern', 'worry'],
+  'Questions asked': ['?', 'how', 'what', 'why', 'when', 'can you'],
+  Evidence: ['because', 'data', 'result', 'example', 'measured', 'saw'],
+  Concerns: ['concern', 'worry', 'risk', 'gap', 'missing', 'weak'],
+  Done: ['done', 'shipped', 'finished', 'completed'],
+  Doing: ['doing', 'working on', 'in progress', 'started'],
+  Blocked: ['blocked', 'waiting on', 'stuck'],
+  'Options considered': ['option', 'alternative', 'versus', 'vs', 'either'],
+  'Trade-offs': ['trade-off', 'tradeoff', 'cost', 'but ', 'downside', 'upside'],
+  Decision: ['decided', 'decision', 'agree', 'going with', 'chosen'],
+}
+
+function sectionLines(section: string, lines: { speaker: string; text: string }[]): string[] {
+  const keywords = SECTION_KEYWORDS[section] ?? []
+  if (!keywords.length) return []
+  return lines.filter((line) => keywords.some((word) => line.text.toLowerCase().includes(word))).map((line) => line.text)
 }
 
 export function renderMarkdown(
@@ -80,27 +107,22 @@ export function renderMarkdown(
   takeaways: string[],
   actions: NoteDraft['actions'],
   lines: { speaker: string; text: string }[],
+  templateId = 'general',
 ): string {
-  const take = takeaways.length ? takeaways.map((item) => `- ${item}`).join('\n') : '- None yet.'
+  const bullets = (items: string[]) => (items.length ? items.map((item) => `- ${item}`).join('\n') : '- None yet.')
   const next = actions.length
     ? actions.map((action) => `- [ ] ${action.text} — ${action.owner ?? 'Unassigned'} — ${action.due ?? 'No date'}`).join('\n')
     : '- None yet.'
-  const transcript = lines.length ? lines.map((line) => `- ${line.speaker}: ${line.text}`).join('\n') : '- None yet.'
-  return `# ${title}
-
-${summary}
-
-## Takeaways
-
-${take}
-
-## Next steps
-
-${next}
-
-## Transcript
-
-${transcript}`
+  const blocks = templateSections(templateId).map((section) => {
+    if (section === 'Takeaways') return `## Takeaways\n\n${bullets(takeaways)}`
+    if (section === 'Next steps') return `## Next steps\n\n${next}`
+    if (section === 'Transcript') {
+      const transcript = lines.length ? lines.map((line) => `- ${line.speaker}: ${line.text}`).join('\n') : '- None yet.'
+      return `## Transcript\n\n${transcript}`
+    }
+    return `## ${section}\n\n${bullets(sectionLines(section, lines))}`
+  })
+  return `# ${title}\n\n${summary}\n\n${blocks.join('\n\n')}`
 }
 
 function clip(text: string, max: number): string {

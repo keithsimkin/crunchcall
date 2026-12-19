@@ -125,6 +125,7 @@ export type NoteAction = {
   text: string
   owner: string | null
   due: string | null
+  done?: boolean
 }
 
 export type NoteUtterance = {

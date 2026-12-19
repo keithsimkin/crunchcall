@@ -1,5 +1,5 @@
 import { normalizeEvent, upcomingEvents } from './events.mjs'
-import { listUpcomingGoogleEvents } from './google.mjs'
+import { listUpcomingCalendarEvents } from './google.mjs'
 import { normalizePolicy, shouldScheduleBot } from './policies.mjs'
 import { createScheduleBot } from './schedule.mjs'
 import { createSupabaseCalendarBot } from './store.mjs'
@@ -103,7 +103,7 @@ export async function handleCalendarBot(request, env, overrides = {}) {
       const policy = await store.getPolicy(connectionId)
       let eventsRaw = eventsFixture
       if (!eventsRaw) {
-        const listed = await listUpcomingGoogleEvents(connection, overrides)
+        const listed = await listUpcomingCalendarEvents(connection, { ...overrides, env, nowMs })
         if (!listed.ok) return json({ ok: false, reason: listed.reason || 'calendar_unavailable' }, 502)
         eventsRaw = listed.events
       }
@@ -124,7 +124,7 @@ export async function handleCalendarBot(request, env, overrides = {}) {
       const policy = await store.getPolicy(connection.connection_id)
       let eventsRaw = eventsFixture
       if (!eventsRaw) {
-        const listed = await listUpcomingGoogleEvents(connection, overrides)
+        const listed = await listUpcomingCalendarEvents(connection, { ...overrides, env, nowMs })
         if (!listed.ok) continue
         eventsRaw = listed.events
       }
@@ -148,7 +148,7 @@ export async function handleCalendarBot(request, env, overrides = {}) {
     if (!connectionId) return json({ ok: false, reason: 'invalid' }, 400)
     const connection = await store.getConnection(connectionId)
     if (!connection) return json({ ok: false, reason: 'unknown_connection' }, 404)
-    const listed = await listUpcomingGoogleEvents(connection, overrides)
+    const listed = await listUpcomingCalendarEvents(connection, { ...overrides, env, nowMs })
     if (!listed.ok) return json({ ok: false, reason: listed.reason || 'calendar_unavailable' }, 502)
     return json({ ok: true, source: listed.source || 'google', events: listed.events })
   }

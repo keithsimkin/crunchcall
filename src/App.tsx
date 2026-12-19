@@ -8,7 +8,7 @@ import { demoForced, disableDemoSeed, enableDemoSeed, seedDemoData } from './fea
 import { deleteMeeting, loadDesk, saveFolders } from './features/desk/store'
 import { isAppHash, isEmbedDemo } from './ui/appSurface'
 import { demoAsk, type MeetingRow, type ProjectAccent, type ProjectFolder } from './ui/fixtures'
-import { CalendarIcon, DownloadIcon, ExternalLinkIcon, FolderIcon, GearIcon, HomeIcon, LiveIcon, LogoMark, MicIcon, PlugIcon, ShortcutIcon } from './ui/icons'
+import { BoltIcon, CalendarIcon, CheckIcon, DownloadIcon, ExternalLinkIcon, FolderIcon, GearIcon, HomeIcon, ImportIcon, LiveIcon, LogoMark, MicIcon, PeopleIcon, PlugIcon, ShortcutIcon } from './ui/icons'
 import { emptyProfile, profileInitials, readProfile, writeProfile, type Profile } from './ui/profile'
 import { useSettingsState, type SettingsSection } from './ui/settingsState'
 import { eventMatchesChord } from './ui/shortcuts'
@@ -39,6 +39,10 @@ const DictateScreen = lazy(() => import('./ui/DictateScreen').then((m) => ({ def
 const FloatingAsk = lazy(() => import('./ui/FloatingAsk').then((m) => ({ default: m.FloatingAsk })))
 const LiveScreen = lazy(() => import('./ui/LiveScreen').then((m) => ({ default: m.LiveScreen })))
 const NotesScreen = lazy(() => import('./ui/NotesScreen').then((m) => ({ default: m.NotesScreen })))
+const ActionsScreen = lazy(() => import('./ui/ActionsScreen').then((m) => ({ default: m.ActionsScreen })))
+const PeopleScreen = lazy(() => import('./ui/PeopleScreen').then((m) => ({ default: m.PeopleScreen })))
+const AutomationsScreen = lazy(() => import('./ui/AutomationsScreen').then((m) => ({ default: m.AutomationsScreen })))
+const ImportsScreen = lazy(() => import('./ui/ImportsScreen').then((m) => ({ default: m.ImportsScreen })))
 
 type View =
   | { name: 'list' }
@@ -48,9 +52,24 @@ type View =
   | { name: 'calendar' }
   | { name: 'shortcuts' }
   | { name: 'projects' }
+  | { name: 'actions' }
+  | { name: 'people' }
+  | { name: 'automations' }
+  | { name: 'imports' }
   | { name: 'connect' }
 
-type Section = 'meetings' | 'live' | 'dictate' | 'calendar' | 'shortcuts' | 'projects' | 'connect'
+type Section =
+  | 'meetings'
+  | 'live'
+  | 'dictate'
+  | 'calendar'
+  | 'shortcuts'
+  | 'projects'
+  | 'actions'
+  | 'people'
+  | 'automations'
+  | 'imports'
+  | 'connect'
 
 function askFocusFor(view: View): AskFocus {
   switch (view.name) {
@@ -70,6 +89,11 @@ function askFocusFor(view: View): AskFocus {
       return { page: 'shortcuts' }
     case 'connect':
       return { page: 'connect' }
+    case 'actions':
+    case 'people':
+    case 'automations':
+    case 'imports':
+      return { page: 'list' }
   }
 }
 
@@ -591,9 +615,17 @@ export default function App() {
     view.name === 'calendar' ||
     view.name === 'shortcuts' ||
     view.name === 'projects' ||
+    view.name === 'actions' ||
+    view.name === 'people' ||
+    view.name === 'automations' ||
+    view.name === 'imports' ||
     view.name === 'connect'
       ? view.name
       : 'meetings'
+  const openActionCount = Object.values(notesById).reduce(
+    (sum, notes) => sum + notes.actions.filter((action) => !action.done).length,
+    0,
+  )
   const notesMeeting = view.name === 'notes' ? rows.find((item) => item.id === view.id) : undefined
 
   return (
@@ -667,6 +699,51 @@ export default function App() {
           >
             <FolderIcon />
             <span>Projects</span>
+          </button>
+          <button
+            type="button"
+            className={section === 'actions' ? 'nav-item on' : 'nav-item'}
+            onClick={() => {
+              setSettingsOpen(null)
+              setView({ name: 'actions' })
+            }}
+          >
+            <CheckIcon />
+            <span>Actions</span>
+            {openActionCount > 0 ? <span className="nav-badge">{openActionCount}</span> : null}
+          </button>
+          <button
+            type="button"
+            className={section === 'people' ? 'nav-item on' : 'nav-item'}
+            onClick={() => {
+              setSettingsOpen(null)
+              setView({ name: 'people' })
+            }}
+          >
+            <PeopleIcon />
+            <span>People</span>
+          </button>
+          <button
+            type="button"
+            className={section === 'automations' ? 'nav-item on' : 'nav-item'}
+            onClick={() => {
+              setSettingsOpen(null)
+              setView({ name: 'automations' })
+            }}
+          >
+            <BoltIcon />
+            <span>Automations</span>
+          </button>
+          <button
+            type="button"
+            className={section === 'imports' ? 'nav-item on' : 'nav-item'}
+            onClick={() => {
+              setSettingsOpen(null)
+              setView({ name: 'imports' })
+            }}
+          >
+            <ImportIcon />
+            <span>Import</span>
           </button>
           <button
             type="button"
@@ -827,6 +904,7 @@ export default function App() {
             onStart={() => setView({ name: 'live', fresh: true })}
             jumpNonce={noteJump && noteJump.meetingId === notesMeeting.id ? noteJump.nonce : 0}
             jumpLine={noteJump && noteJump.meetingId === notesMeeting.id ? noteJump.utteranceId : undefined}
+            onSpeakerRenamed={() => void refreshDesk()}
           />
         ) : null}
         {view.name === 'calendar' ? <CalendarScreen onStart={(event) => beginFromCalendar(event, false)} /> : null}
@@ -855,6 +933,24 @@ export default function App() {
             onAddFolder={addFolder}
             onNewMeeting={() => setView({ name: 'live', fresh: true })}
             searchNonce={searchNonce}
+          />
+        ) : null}
+        {view.name === 'actions' ? (
+          <ActionsScreen rows={rows} notesById={notesById} onOpen={openMeeting} />
+        ) : null}
+        {view.name === 'people' ? (
+          <PeopleScreen rows={rows} folders={folders} notesById={notesById} onOpen={openMeeting} />
+        ) : null}
+        {view.name === 'automations' ? <AutomationsScreen /> : null}
+        {view.name === 'imports' ? (
+          <ImportsScreen
+            speechId={settings.speechId}
+            writerId={settings.writerId}
+            hasWriterKey={Boolean(settings.savedKeys[settings.writerId])}
+            language={settings.language}
+            onImported={(id) => {
+              void refreshDesk().then(() => setView({ name: 'notes', id }))
+            }}
           />
         ) : null}
         {view.name === 'connect' ? <McpScreen /> : null}

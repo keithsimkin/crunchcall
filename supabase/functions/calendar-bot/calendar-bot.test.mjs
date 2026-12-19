@@ -118,3 +118,87 @@ test('handleCalendarBot tick HTTP uses injectable scheduleBot and BOT_SCHEDULE_U
   expect(injected).toEqual(['evt-http'])
   expect(httpBodies).toEqual([])
 })
+import { listUpcomingCalendarEvents, listUpcomingGoogleEvents } from './google.mjs'
+
+const GOOGLE_ENV = { GOOGLE_CALENDAR_CLIENT_ID: 'g-id', GOOGLE_CALENDAR_CLIENT_SECRET: 'g-secret' }
+
+function fakeGoogleFetch(calls) {
+  return async (url, init) => {
+    calls.push({ url: String(url), init })
+    if (String(url).includes('oauth2.googleapis.com/token')) {
+      return Response.json({ access_token: 'ya29.test', expires_in: 3600 })
+    }
+    if (String(url).includes('googleapis.com/calendar')) {
+      return Response.json({
+        items: [
+          {
+            id: 'g-evt-1',
+            summary: 'Customer demo',
+            start: { dateTime: '2026-12-03T18:00:00Z' },
+            end: { dateTime: '2026-12-03T19:00:00Z' },
+            hangoutLink: 'https://meet.google.com/abc-defg-hij',
+            organizer: { email: 'you@annotated.click' },
+            attendees: [{ email: 'maya@customer.example', self: false }],
+          },
+        ],
+      })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  }
+}
+
+test('google refresh exchange lists upcoming events', async () => {
+  const calls = []
+  const result = await listUpcomingGoogleEvents(
+    { refresh_token_stub: 'real-refresh-token', provider: 'google' },
+    { env: GOOGLE_ENV, fetchImpl: fakeGoogleFetch(calls), nowMs: NOW },
+  )
+  expect(result.ok).toBe(true)
+  expect(result.source).toBe('google')
+  expect(result.events).toHaveLength(1)
+  expect(result.events[0].summary).toBe('Customer demo')
+  expect(calls[0].url).toContain('oauth2.googleapis.com/token')
+  expect(String(calls[0].init.body)).toContain('refresh_token=real-refresh-token')
+})
+
+test('stub refresh token keeps empty demo behavior', async () => {
+  const result = await listUpcomingGoogleEvents({ refresh_token_stub: 'stub:desktop' }, { env: GOOGLE_ENV })
+  expect(result).toEqual({ ok: true, events: [], source: 'stub' })
+})
+
+test('missing google client env is a typed failure, not empty success', async () => {
+  const result = await listUpcomingGoogleEvents({ refresh_token_stub: 'real-token' }, { env: {} })
+  expect(result.ok).toBe(false)
+  expect(result.reason).toBe('google_not_configured')
+})
+
+test('outlook provider dispatches to Microsoft Graph calendarview', async () => {
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url: String(url), init })
+    if (String(url).includes('login.microsoftonline.com')) {
+      return Response.json({ access_token: 'ms-test', expires_in: 3600 })
+    }
+    return Response.json({
+      value: [
+        {
+          id: 'ms-1',
+          subject: 'Zoom review',
+          start: { dateTime: '2026-12-03T18:00:00.0000000' },
+          end: { dateTime: '2026-12-03T19:00:00.0000000' },
+          onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/abc' },
+          organizer: { emailAddress: { address: 'you@annotated.click' } },
+          attendees: [{ emailAddress: { address: 'jon@customer.example' } }],
+        },
+      ],
+    })
+  }
+  const result = await listUpcomingCalendarEvents(
+    { refresh_token_stub: 'ms-refresh', provider: 'outlook' },
+    { env: { MICROSOFT_CLIENT_ID: 'ms-id', MICROSOFT_CLIENT_SECRET: 'ms-secret' }, fetchImpl, nowMs: NOW },
+  )
+  expect(result.ok).toBe(true)
+  expect(result.source).toBe('outlook')
+  expect(result.events[0].summary).toBe('Zoom review')
+  expect(calls.some((c) => c.url.includes('graph.microsoft.com/v1.0/me/calendarview'))).toBe(true)
+})

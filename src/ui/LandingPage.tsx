@@ -246,6 +246,16 @@ const toolkit: { id: string; title: string; body: string }[] = [
     body: 'Bring history from Fireflies, Fathom, Granola, and Read AI into one searchable library.',
   },
   {
+    id: 'mobile',
+    title: 'Mobile apps — coming soon',
+    body: 'iOS and Android apps are on the way for recording in person and reading your synced library on the go.',
+  },
+  {
+    id: 'watch',
+    title: 'Apple Watch — coming soon',
+    body: 'One-tap in-person meeting capture from your wrist, synced straight into your annotated library.',
+  },
+  {
     id: 'skills',
     title: 'Ask skills',
     body: 'Tag people, projects, skills, or meetings in Ask so answers stay tight to the work that matters.',
@@ -519,7 +529,7 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
         </section>
 
         <section className="lp-platforms lp-reveal" aria-label="Call platforms">
-          <p>Beside the calls you already take — desktop capture, or a Pro bot when you want one.</p>
+          <p>Beside the calls you already take — desktop capture, or a Pro bot when you want one. Mobile &amp; Apple Watch coming soon.</p>
           <ul className="lp-logo-row">
             {callPlatforms.map((brand) => (
               <li key={brand.id}>

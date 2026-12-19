@@ -51,7 +51,146 @@ export function createRecallClient({ apiKey, baseUrl, fetchImpl }) {
       }
       return { botId, raw: payload }
     },
+
+    async getBot(botId) {
+      const response = await fetchFn(`${root}/bot/${encodeURIComponent(botId)}/`, {
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          Accept: 'application/json',
+        },
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const error = new Error('recall')
+        error.status = response.status
+        error.payload = payload
+        throw error
+      }
+      return payload
+    },
+
+    async getTranscript(botId) {
+      const response = await fetchFn(`${root}/bot/${encodeURIComponent(botId)}/transcript/`, {
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          Accept: 'application/json',
+        },
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const error = new Error('recall')
+        error.status = response.status
+        error.payload = payload
+        throw error
+      }
+      return payload
+    },
   }
+}
+
+/** Recall lifecycle codes that mean the recording/transcript is final. */
+export function isTerminalBotCode(code) {
+  const value = String(code || '').toLowerCase()
+  return value.includes('done') || value.includes('complete')
+}
+
+function toMs(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null
+  // Relative seconds for any realistic meeting; epoch-ms values pass through.
+  return value >= 1_000_000 ? Math.round(value) : Math.round(value * 1000)
+}
+
+function speakerOf(segment) {
+  if (!segment || typeof segment !== 'object') return 'Unknown'
+  const direct =
+    segment.speaker_name || segment.speaker || segment.participant_name || null
+  if (typeof direct === 'string' && direct.trim()) return direct.trim()
+  const participant = segment.participant
+  if (participant && typeof participant === 'object' && typeof participant.name === 'string' && participant.name.trim()) {
+    return participant.name.trim()
+  }
+  const id = segment.speaker_id ?? segment.participant_id ?? null
+  if (id != null && String(id).trim()) return `Speaker ${id}`
+  return 'Unknown'
+}
+
+function segmentText(segment) {
+  if (!segment || typeof segment !== 'object') return ''
+  if (typeof segment.text === 'string' && segment.text.trim()) return segment.text.trim()
+  if (Array.isArray(segment.words) && segment.words.length) {
+    return segment.words
+      .map((word) => (word && typeof word.text === 'string' ? word.text : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+  return ''
+}
+
+function segmentTimes(segment) {
+  const startRaw =
+    segment.start_time ??
+    segment.startTime ??
+    segment.start ??
+    (segment.timestamp && typeof segment.timestamp === 'object' ? segment.timestamp.relative : null) ??
+    segment.startMs
+  const endRaw = segment.end_time ?? segment.endTime ?? segment.end ?? segment.endMs
+  const startMs = typeof segment.startMs === 'number' ? Math.round(segment.startMs) : toMs(startRaw)
+  const endMs = typeof segment.endMs === 'number' ? Math.round(segment.endMs) : toMs(endRaw)
+  return { startMs, endMs }
+}
+
+/**
+ * Parse a Recall transcript payload into utterances, tolerating the shapes
+ * Recall and its transcription providers return (segments, utterances, or a
+ * flat word stream grouped by speaker).
+ * @returns {{ speaker: string, text: string, startMs: number|null, endMs: number|null }[]}
+ */
+export function parseRecallTranscript(payload) {
+  if (!payload || typeof payload !== 'object') return []
+  const candidates = [
+    payload.transcript && Array.isArray(payload.transcript.segments) ? payload.transcript.segments : null,
+    Array.isArray(payload.segments) ? payload.segments : null,
+    Array.isArray(payload.transcript) ? payload.transcript : null,
+    Array.isArray(payload.utterances) ? payload.utterances : null,
+    payload.transcript && Array.isArray(payload.transcript.utterances) ? payload.transcript.utterances : null,
+  ].filter(Boolean)
+
+  if (candidates.length) {
+    return candidates[0]
+      .map((segment) => {
+        const text = segmentText(segment)
+        if (!text) return null
+        const { startMs, endMs } = segmentTimes(segment || {})
+        return { speaker: speakerOf(segment), text, startMs, endMs }
+      })
+      .filter(Boolean)
+  }
+
+  const words = Array.isArray(payload.words)
+    ? payload.words
+    : payload.transcript && Array.isArray(payload.transcript.words)
+      ? payload.transcript.words
+      : null
+  if (words && words.length) {
+    const out = []
+    for (const word of words) {
+      if (!word || typeof word.text !== 'string' || !word.text.trim()) continue
+      const speaker = speakerOf(word)
+      const last = out[out.length - 1]
+      if (last && last.speaker === speaker) {
+        last.text += ` ${word.text.trim()}`
+        const endMs = segmentTimes(word).endMs
+        if (endMs != null) last.endMs = endMs
+      } else {
+        const { startMs, endMs } = segmentTimes(word)
+        out.push({ speaker, text: word.text.trim(), startMs, endMs })
+      }
+    }
+    return out
+  }
+
+  return []
 }
 
 export async function verifyRecallWebhook(rawBody, request, secret, nowSeconds) {
