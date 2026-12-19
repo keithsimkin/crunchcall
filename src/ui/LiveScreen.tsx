@@ -9,6 +9,7 @@ import { runLocalAutomations } from '../features/automations/local'
 import { addScreenFrame, readNoteTemplate, saveNoteTemplate } from '../features/desk/localExtras'
 import { draftFromLines, parseWriterNotes, renderMarkdown } from '../features/notes/draft'
 import { NOTE_TEMPLATES, templateById } from '../features/notes/templates'
+import { NOTES_WRITER_SYSTEM } from '../features/notes/writerPrompt'
 import type { CueId } from './settingsState'
 import { productLive, type LiveLine } from './fixtures'
 
@@ -480,7 +481,7 @@ export function LiveScreen({
     if (writerReady && spoken.length && engineAvailable()) {
       const result = await callEngine('writer.complete', {
         moduleId: writerId,
-        system: `You write meeting notes. ${templateById(templateId).instruction} Return only JSON with keys summary, takeaways, actions, markdown. actions items have text, owner, due. Use null when owner or due is unknown. Do not invent facts.`,
+        system: `${NOTES_WRITER_SYSTEM} ${templateById(templateId).instruction}`,
         prompt: spoken.map((line) => `${line.speaker}: ${line.text}`).join('\n'),
       })
       if (result.ok) {

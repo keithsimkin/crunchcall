@@ -12,6 +12,7 @@ const mcpClients = [
   { id: 'claude', name: 'Claude', src: '/logos/claude.svg' },
   { id: 'cursor', name: 'Cursor', src: '/logos/cursor.svg' },
   { id: 'chatgpt', name: 'ChatGPT', src: '/logos/chatgpt.svg' },
+  { id: 'muse', name: 'Muse', src: '/logos/muse.svg' },
   { id: 'gemini', name: 'Gemini', src: '/logos/gemini.svg' },
 ] as const
 
@@ -27,7 +28,7 @@ function ConnectTree() {
   return (
     <figure
       className="lp-mcp-tree"
-      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, and Gemini"
+      aria-label="MCP connects annotated notes to Claude, Cursor, ChatGPT, Muse, and Gemini"
     >
       <div className="lp-mcp-rail" aria-hidden="true">
         {mcpClients.map((mark) => (
@@ -664,10 +665,10 @@ export function LandingPage({ onOpenApp }: LandingPageProps) {
 
         <section className="lp-block lp-reveal" id="connect" aria-labelledby="connect-title">
           <Kicker>Connect</Kicker>
-          <h2 id="connect-title">Let Claude, Cursor, and ChatGPT read your notes.</h2>
+          <h2 id="connect-title">Let Claude, ChatGPT, and Muse read your notes.</h2>
           <p className="lp-sub">
-            MCP serves your subscribed library — search meetings, open summaries, and pull next steps from the tools
-            you already use, without shipping audio.
+            MCP serves your subscribed library to Claude, ChatGPT, Muse, and any other client — search meetings,
+            open summaries, and pull next steps without shipping audio.
           </p>
           <ConnectTree />
         </section>

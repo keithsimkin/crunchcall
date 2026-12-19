@@ -1,4 +1,36 @@
-const CONNECTORS = new Set(['slack', 'notion', 'linear', 'hubspot', 'webhook'])
+const CONNECTORS = new Set([
+  'slack',
+  'notion',
+  'linear',
+  'hubspot',
+  'webhook',
+  'zapier',
+  'make',
+  'salesforce',
+  'attio',
+  'gmail',
+  'outlook',
+  'asana',
+  'monday',
+  'zoho',
+  'folk',
+  'intercom',
+  'plain',
+  'posthog',
+  'ashby',
+])
+
+const TRIGGER_ALIASES = {
+  meeting_ready: 'meeting.ready',
+  'meeting.ready': 'meeting.ready',
+  action_item_created: 'action_item.created',
+  'action_item.created': 'action_item.created',
+}
+
+export function canonicalTrigger(type) {
+  if (typeof type !== 'string') return null
+  return TRIGGER_ALIASES[type] || null
+}
 
 export function automationRuleSchema() {
   return {
@@ -14,7 +46,7 @@ export function automationRuleSchema() {
         additionalProperties: false,
         required: ['type'],
         properties: {
-          type: { type: 'string', enum: ['meeting_ready'] },
+          type: { type: 'string', enum: Object.keys(TRIGGER_ALIASES) },
         },
       },
       conditions: {
@@ -121,7 +153,10 @@ export function matchesConditions(meeting, conditions) {
 export function matchesTrigger(ruleBody, eventType) {
   const trigger = ruleBody && ruleBody.trigger
   if (!trigger || typeof trigger !== 'object') return false
-  return trigger.type === eventType
+  const ruleEvent = canonicalTrigger(trigger.type)
+  const incoming = canonicalTrigger(eventType)
+  if (!ruleEvent || !incoming) return false
+  return ruleEvent === incoming
 }
 
 /** @param {import('./connectors/types.mjs').MeetingSummary & { projectId?: string, tags?: string[] }} meeting */
@@ -136,7 +171,7 @@ export function ruleMatchesMeeting(ruleRow, meeting, eventType = 'meeting_ready'
 export function validateRuleBody(rule) {
   if (!rule || typeof rule !== 'object') return { ok: false, reason: 'invalid' }
   if (rule.version !== 1) return { ok: false, reason: 'version' }
-  if (!rule.trigger || rule.trigger.type !== 'meeting_ready') return { ok: false, reason: 'trigger' }
+  if (!rule.trigger || !canonicalTrigger(rule.trigger.type)) return { ok: false, reason: 'trigger' }
   const actions = Array.isArray(rule.actions) ? rule.actions : []
   if (!actions.length) return { ok: false, reason: 'actions' }
   for (const action of actions) {

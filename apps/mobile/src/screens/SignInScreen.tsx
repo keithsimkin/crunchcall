@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,60 +12,103 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { devSetAccessToken, requestMagicLink } from '../api/auth';
-import { clearSession, writeSession } from '../auth/session';
+import { completeSignIn, requestEmailOtp, requestMagicLink } from '../api/auth';
+import { isEmail } from '../auth/link';
+import { supabaseConfig } from '../api/supabase';
 import type { RootStackParamList } from '../navigation/types';
 import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SignIn'>;
 
-export function SignInScreen({ navigation }: Props) {
+export function SignInScreen({ navigation, route }: Props) {
   const [email, setEmail] = useState('');
-  const [devToken, setDevToken] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [message, setMessage] = useState(route.params?.notice ?? '');
+  const [messageIsError, setMessageIsError] = useState(Boolean(route.params?.notice));
+  const otpReady = supabaseConfig().ready;
+
+  useEffect(() => {
+    if (route.params?.notice) {
+      setMessage(route.params.notice);
+      setMessageIsError(true);
+    }
+  }, [route.params?.notice]);
 
   async function onSendLink() {
-    if (!email.trim()) {
+    if (!isEmail(email)) {
       Alert.alert('Email required', 'Enter the email you use on annotated.click.');
       return;
     }
     setBusy(true);
+    setMessage('');
     const result = await requestMagicLink(email);
     setBusy(false);
     if (!result.ok) {
-      Alert.alert(
-        'Could not send link',
-        result.reason === 'config'
-          ? 'Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env for OTP.'
-          : 'Check the address and try again.',
-      );
+      setMessageIsError(true);
+      setMessage(result.message);
       return;
     }
+    setCode('');
     setSent(true);
+    setMessageIsError(false);
+    setMessage('Check your inbox, then paste the sign-in link below. It expires soon and works once.');
   }
 
-  async function onDevContinue() {
-    if (!devToken.trim()) return;
+  async function onSendCode() {
+    if (!isEmail(email)) {
+      Alert.alert('Email required', 'Enter the email you use on annotated.click.');
+      return;
+    }
     setBusy(true);
-    await clearSession();
-    const session = await devSetAccessToken(devToken);
-    await writeSession(session);
+    setMessage('');
+    const result = await requestEmailOtp(email);
     setBusy(false);
+    if (!result.ok) {
+      setMessageIsError(true);
+      setMessage(result.message);
+      return;
+    }
+    setPasted('');
+    setSent(true);
+    setMessageIsError(false);
+    setMessage('Check your inbox for a 6-digit code and enter it below.');
+  }
+
+  async function onContinue() {
+    const link = pasted.trim();
+    const otp = code.trim();
+    // Prefer a fresh OTP when present so a stale pasted link cannot block code sign-in.
+    const input = /^\d{6,10}$/.test(otp) ? otp : link.includes('://') || link.includes('token') ? link : otp || link;
+    if (!input) {
+      Alert.alert('Check your email', 'Paste the sign-in link or enter the code.');
+      return;
+    }
+    if (/^\d{6,10}$/.test(input) && !isEmail(email)) {
+      Alert.alert('Email required', 'Enter the same email the code was sent to.');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    const result = await completeSignIn(input, email);
+    setBusy(false);
+    if (!result.ok) {
+      setMessageIsError(true);
+      setMessage(result.message);
+      return;
+    }
     navigation.replace('Main');
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.card}>
         <Text style={styles.title}>Sign in</Text>
         <Text style={styles.body}>
-          Use the same email as annotated.click. We send a magic link by email; open it on this
-          device when deep links are wired. For now, paste the access token from the link hash
-          below (dev only).
+          Use the same email as annotated.click. We email a magic link. Paste that link here, or enter a one-time
+          code, to open your meetings on this phone.
         </Text>
 
         <Text style={styles.label}>Email</Text>
@@ -73,6 +116,7 @@ export function SignInScreen({ navigation }: Props) {
           style={styles.input}
           autoCapitalize="none"
           autoCorrect={false}
+          autoComplete="email"
           keyboardType="email-address"
           placeholder="you@company.com"
           placeholderTextColor={colors.muted}
@@ -81,41 +125,56 @@ export function SignInScreen({ navigation }: Props) {
         />
 
         <Pressable
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-          onPress={onSendLink}
+          style={({ pressed }) => [styles.primary, pressed && styles.pressed, busy && styles.disabled]}
+          onPress={() => void onSendLink()}
           disabled={busy}
         >
-          {busy ? (
-            <ActivityIndicator color={colors.bg} />
-          ) : (
-            <Text style={styles.primaryText}>Send magic link</Text>
-          )}
+          {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.primaryText}>Email me a sign-in link</Text>}
         </Pressable>
 
-        {sent ? (
-          <Text style={styles.hint}>
-            Check your inbox. After the web flow, copy the access token from the URL hash and paste
-            it below.
-          </Text>
+        {otpReady ? (
+          <Pressable
+            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+            onPress={() => void onSendCode()}
+            disabled={busy}
+          >
+            <Text style={styles.secondaryText}>Email me a code instead</Text>
+          </Pressable>
         ) : null}
 
-        <Text style={[styles.label, { marginTop: 20 }]}>Access token (dev)</Text>
+        {message ? <Text style={messageIsError ? styles.error : styles.hint}>{message}</Text> : null}
+
+        <Text style={[styles.label, { marginTop: 20 }]}>Link from the email</Text>
         <TextInput
           style={[styles.input, styles.multiline]}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="paste access_token from magic link"
+          placeholder="https://annotated.click/account?token_hash=…"
           placeholderTextColor={colors.muted}
-          value={devToken}
-          onChangeText={setDevToken}
+          value={pasted}
+          onChangeText={setPasted}
           multiline
         />
+
+        <Text style={styles.label}>Or 6-digit code</Text>
+        <TextInput
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="number-pad"
+          placeholder="123456"
+          placeholderTextColor={colors.muted}
+          value={code}
+          onChangeText={setCode}
+          maxLength={10}
+        />
+
         <Pressable
           style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-          onPress={onDevContinue}
+          onPress={() => void onContinue()}
           disabled={busy}
         >
-          <Text style={styles.secondaryText}>Continue with token</Text>
+          <Text style={styles.secondaryText}>Continue</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -162,5 +221,7 @@ const styles = StyleSheet.create({
   },
   secondaryText: { color: colors.text, fontSize: 16 },
   pressed: { opacity: 0.9 },
-  hint: { color: colors.accent, fontSize: 14, marginTop: 8 },
+  disabled: { opacity: 0.7 },
+  hint: { color: colors.accent, fontSize: 14, marginTop: 8, lineHeight: 20 },
+  error: { color: colors.danger, fontSize: 14, marginTop: 8, lineHeight: 20 },
 });

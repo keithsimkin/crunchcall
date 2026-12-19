@@ -2263,6 +2263,15 @@ code {
   min-width: 0;
 }
 
+.save-cloud {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .target-window {
   width: 192px;
 }
@@ -2876,6 +2885,19 @@ code {
 
 .upcoming li {
   grid-template-columns: max-content minmax(0, 1fr) auto;
+}
+
+.cal-join {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-join-select {
+  width: auto;
+  min-width: 8.75rem;
+  min-height: 30px;
+  font-size: 12px;
 }
 
 .start-ask {
@@ -7358,3 +7380,18 @@ span.float-ask-trace-chip:hover {
 .frame-strip img { width: 100%; border-radius: 8px; border: 1px solid var(--border, #e5e2da); display: block; }
 .frame-strip figcaption { font-size: 12px; opacity: 0.65; margin-top: 4px; }
 .live-speaker-input { max-width: 130px; }
+
+.import-batch-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0 14px 12px;
+}
+
+.import-batch-list li,
+.import-empty {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid rgba(28, 40, 22, 0.08);
+  font-size: 13px;
+  line-height: 1.4;
+}

@@ -1,4 +1,4 @@
-export type MeetingStatus = 'draft' | 'live' | 'processing' | 'ready'
+export type MeetingStatus = 'draft' | 'live' | 'processing' | 'ready' | 'failed'
 
 export type Meeting = {
   id: string

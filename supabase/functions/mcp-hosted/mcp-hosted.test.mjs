@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { createMemoryMeetings } from '../meetings/worker.mjs'
+import { codeChallengeS256 } from './session.mjs'
 import { handleMcpHosted, mcpHostedPath } from './worker.mjs'
 
 test('mcpHostedPath', () => {
@@ -35,77 +37,116 @@ test('read_meeting returns demo transcript', async () => {
   const body = await response.json()
   expect(body.result.content[0].text).toContain('pricing sync')
 })
-test('account mode reads real meetings with a bearer token', async () => {
-  const env = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service' }
-  const meetingId = '11111111-1111-4111-8111-111111111111'
-  const workspaceId = '22222222-2222-4222-8222-222222222222'
-  const fetchImpl = async (url) => {
-    const u = String(url)
-    if (u.includes('/auth/v1/user')) return Response.json({ id: 'user-1', email: 'you@example.com' })
-    if (u.includes('workspace_members')) return Response.json([{ workspace_id: workspaceId }])
-    if (u.includes('/rest/v1/meetings')) {
-      return Response.json([
-        {
-          id: meetingId,
-          title: 'Real customer demo',
-          status: 'ready',
-          people: ['Maya'],
-          topics: ['demo'],
-          preview: 'Real summary',
-          source: 'Cloud bot',
-          started_at: '2026-12-18T10:00:00Z',
-        },
-      ])
-    }
-    if (u.includes('/rest/v1/notes')) {
-      return Response.json([{ summary: 'Real summary', takeaways: ['Ship it'], markdown: '# Real' }])
-    }
-    if (u.includes('/rest/v1/utterances')) {
-      return Response.json([{ speaker: 'Maya', you: false, at_label: '10:00 AM', text: 'Real transcript line' }])
-    }
-    if (u.includes('/rest/v1/action_items')) {
-      return Response.json([{ text: 'Send deck', owner: 'Maya', due: 'Friday' }])
-    }
-    throw new Error(`unexpected fetch: ${url}`)
-  }
-  const list = await handleMcpHosted(
-    new Request('https://annotated.click/mcp-hosted/message', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer user-token', 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_meetings', arguments: {} } }),
-    }),
-    env,
-    { fetchImpl },
-  )
-  const listBody = await list.json()
-  expect(listBody.result.content[0].text).toContain('Real customer demo')
 
-  const read = await handleMcpHosted(
+const secretEnv = { MCP_HOSTED_SIGNING_SECRET: 'test-secret' }
+
+test('signed session reads cloud meetings instead of the demo', async () => {
+  const store = createMemoryMeetings({ userId: 'user_1', workspaceId: 'ws_1' })
+  const meetingId = await store.upsertByClient('ws_1', 'import:fathom:1', {
+    title: 'Imported pricing',
+    source: 'import',
+    status: 'ready',
+    people: ['Maya'],
+    topics: [],
+    preview: 'annual billing stays',
+  })
+  await store.replaceChildren(meetingId, {
+    notes: { summary: 'annual billing stays' },
+    utterances: [{ speaker: 'Maya', text: 'annual billing stays', at: '00:00:12' }],
+    actionItems: [],
+  })
+  const minted = await handleMcpHosted(
+    new Request('https://annotated.click/mcp-hosted/session', {
+      method: 'POST',
+      headers: { authorization: 'Bearer sync-token' },
+    }),
+    secretEnv,
+    { meetings: store },
+  )
+  const session = await minted.json()
+  expect(session.token.startsWith('amcp.')).toBe(true)
+
+  const response = await handleMcpHosted(
     new Request('https://annotated.click/mcp-hosted/message', {
       method: 'POST',
-      headers: { Authorization: 'Bearer user-token', 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'read_meeting', arguments: { meetingId } } }),
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${session.token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'read_meeting', arguments: { meetingId } },
+      }),
     }),
-    env,
-    { fetchImpl },
+    secretEnv,
+    { meetings: store },
   )
-  const readBody = await read.json()
-  expect(readBody.result.content[0].text).toContain('Real transcript line')
-  expect(readBody.result.content[0].text).toContain('Send deck')
+  const body = await response.json()
+  expect(body.result.content[0].text).toContain('Imported pricing')
+  expect(body.result.content[0].text).toContain('"source": "import"')
+  expect(body.result.content[0].text).not.toContain('Hosted MCP demo')
 })
 
-test('account mode without a token explains auth instead of serving demo data', async () => {
-  const env = { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service' }
+test('configured hosted server refuses anonymous tool calls', async () => {
   const response = await handleMcpHosted(
     new Request('https://annotated.click/mcp-hosted/message', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'list_meetings', arguments: {} } }),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'list_meetings', arguments: {} },
+      }),
     }),
-    env,
-    { fetchImpl: async () => { throw new Error('should not fetch without a token') } },
+    { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'svc' },
   )
   const body = await response.json()
   expect(body.result.isError).toBe(true)
-  expect(body.result.content[0].text).toContain('Authorization: Bearer')
+  expect(body.result.content[0].text).toContain('Sign in')
+})
+
+test('oauth authorization code becomes a cloud token', async () => {
+  const store = createMemoryMeetings({ userId: 'user_1', workspaceId: 'ws_1' })
+  const verifier = 'verifier-value-which-is-long-enough'
+  const authorize = await handleMcpHosted(
+    new Request('https://annotated.click/mcp-hosted/oauth/authorize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        client_id: 'claude',
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        state: 'xyz',
+        code_challenge: codeChallengeS256(verifier),
+        code_challenge_method: 'S256',
+        access_token: 'sync-token',
+      }),
+    }),
+    secretEnv,
+    { meetings: store },
+  )
+  expect(authorize.status).toBe(200)
+  const granted = await authorize.json()
+  expect(granted.code.startsWith('amc.')).toBe(true)
+
+  const tokenResponse = await handleMcpHosted(
+    new Request('https://annotated.click/mcp-hosted/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        grant_type: 'authorization_code',
+        code: granted.code,
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        client_id: 'claude',
+        code_verifier: verifier,
+      }),
+    }),
+    secretEnv,
+    { meetings: store },
+  )
+  const token = await tokenResponse.json()
+  expect(token.token_type).toBe('Bearer')
+  expect(token.access_token.startsWith('amcp.')).toBe(true)
 })

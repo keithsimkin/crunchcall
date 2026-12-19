@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { cloudAskContext } from '../features/ask/cloud'
 import { completeAsk } from '../features/ask/complete'
 import {
   readFramesFor,
@@ -129,6 +130,7 @@ export function NotesScreen({
     const askId = `ask-${messages.length}`
     setMessages((current) => [...current, { id: askId, role: 'user', text }])
     setDraft('')
+    const cloud = await cloudAskContext()
     const result = await completeAsk({
       question: text,
       writerId,
@@ -137,6 +139,7 @@ export function NotesScreen({
       rows: [meeting],
       folders,
       upcoming: [],
+      cloud,
     })
     const reply: NoteAsk = {
       id: `reply-${askId}`,

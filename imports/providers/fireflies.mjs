@@ -6,16 +6,23 @@ import { normalizeMeetingImport } from '../normalize.mjs'
  */
 export function parseFirefliesExport(raw) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!data || typeof data !== 'object') throw new Error('invalid_payload')
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid_payload')
   const sentences = Array.isArray(data.sentences) ? data.sentences : Array.isArray(data.transcript) ? data.transcript : []
 
   return normalizeMeetingImport({
     provider: 'fireflies',
-    externalId: String(data.id ?? data.meeting_id ?? ''),
+    externalId: String(data.id ?? data.meeting_id ?? data.transcript_id ?? ''),
     title: typeof data.title === 'string' ? data.title : 'Fireflies meeting',
-    startedAt: typeof data.date === 'string' ? data.date : typeof data.startTime === 'string' ? data.startTime : null,
+    startedAt:
+      typeof data.date === 'string'
+        ? data.date
+        : typeof data.dateString === 'string'
+          ? data.dateString
+          : typeof data.startTime === 'string'
+            ? data.startTime
+            : null,
     endedAt: typeof data.endTime === 'string' ? data.endTime : null,
-    participants: collectSpeakers(sentences),
+    participants: [...new Set([...namedPeople(data.participants || data.meeting_attendees || data.speakers), ...collectSpeakers(sentences)])],
     sourceUrl: typeof data.meeting_link === 'string' ? data.meeting_link : null,
     utterances: sentences.map((line, index) => ({
       id: `ff${index + 1}`,
@@ -36,6 +43,21 @@ export function parseFirefliesExport(raw) {
       rawMarkdown: typeof data.notes === 'string' ? data.notes : null,
     },
   })
+}
+
+/** @param {unknown} list */
+function namedPeople(list) {
+  if (!Array.isArray(list)) return []
+  return list
+    .map((person) => {
+      if (typeof person === 'string') return person.trim()
+      if (!person || typeof person !== 'object') return ''
+      if (typeof person.name === 'string' && person.name.trim()) return person.name.trim()
+      if (typeof person.displayName === 'string' && person.displayName.trim()) return person.displayName.trim()
+      if (typeof person.email === 'string' && person.email.trim()) return person.email.trim()
+      return ''
+    })
+    .filter(Boolean)
 }
 
 /** @param {unknown[]} rows */

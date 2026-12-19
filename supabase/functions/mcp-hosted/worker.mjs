@@ -1,4 +1,7 @@
+import { createSupabaseMeetings } from '../meetings/worker.mjs'
+import { loadCloudMeetings } from './cloud.mjs'
 import { demoMeetings, findMeeting, searchMeetings } from './demo.mjs'
+import { handleOAuthRequest, verifySession } from './session.mjs'
 
 const PROTOCOL_VERSION = '2025-06-18'
 const SERVER_INFO = { name: 'annotated-hosted-mcp', version: '0.2.0' }
@@ -6,7 +9,7 @@ const SERVER_INFO = { name: 'annotated-hosted-mcp', version: '0.2.0' }
 const TOOLS = [
   {
     name: 'list_meetings',
-    description: 'List meetings in the signed-in annotated account (demo data until Supabase env + session token are set).',
+    description: 'List cloud meetings for the signed-in annotated account, including imports (source=import).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -18,7 +21,7 @@ const TOOLS = [
   },
   {
     name: 'search_meetings',
-    description: 'Search hosted meetings by title, people, topics, summary, action items, or transcript text.',
+    description: 'Search the signed-in account’s cloud meetings by title, people, topics, or transcript text.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -31,7 +34,7 @@ const TOOLS = [
   },
   {
     name: 'read_meeting',
-    description: 'Read summary, next steps, and transcript for one hosted meeting.',
+    description: 'Read summary and transcript for one cloud meeting the signed-in account can access.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -47,8 +50,11 @@ function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      'content-type': 'application/json',
+      'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
       ...extra,
     },
   })
@@ -59,12 +65,6 @@ export function mcpHostedPath(url) {
   const match = path.match(/\/functions\/v1\/mcp-hosted(\/.*)?$/)
   if (match) return match[1] || '/mcp-hosted'
   return path
-}
-
-function bearer(request) {
-  const header = request.headers.get('authorization') || ''
-  const match = /^Bearer\s+(\S+)/i.exec(header)
-  return match ? match[1] : ''
 }
 
 function textResult(text, isError = false) {
@@ -78,163 +78,38 @@ function notImplemented(toolName) {
   )
 }
 
-// --- Real account data (Supabase) -------------------------------------------
-
-function configured(env) {
-  return Boolean(env && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
+function allowDemo(env) {
+  if (env && env.MCP_HOSTED_ALLOW_DEMO === '1') return true
+  if (env && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) return false
+  return true
 }
 
-function serviceHeaders(env, userToken) {
-  const headers = {
-    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-    Authorization: `Bearer ${userToken || env.SUPABASE_SERVICE_ROLE_KEY}`,
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
+function meetingStore(env, overrides) {
+  if (overrides && overrides.meetings) return overrides.meetings
+  if (env && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    return createSupabaseMeetings({
+      url: env.SUPABASE_URL,
+      serviceKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      fetchImpl: overrides && overrides.fetch,
+    })
   }
-  return headers
+  return null
 }
 
-async function rest(env, fetchImpl, path, userToken) {
-  const root = String(env.SUPABASE_URL).replace(/\/$/, '')
-  const response = await fetchImpl(`${root}/rest/v1/${path}`, {
-    headers: serviceHeaders(env, userToken),
-  })
-  if (!response.ok) throw new Error('supabase_unavailable')
-  return response.json().catch(() => null)
+function bearer(request) {
+  const header = request.headers.get('authorization') || ''
+  const match = /^Bearer\s+(\S+)/i.exec(header)
+  return match ? match[1] : ''
 }
 
-async function userFromToken(env, fetchImpl, token) {
-  if (!token) return null
-  const root = String(env.SUPABASE_URL).replace(/\/$/, '')
-  const response = await fetchImpl(`${root}/auth/v1/user`, {
-    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${token}` },
-  })
-  if (!response.ok) return null
-  const user = await response.json().catch(() => null)
-  if (!user || typeof user.id !== 'string') return null
-  return { id: user.id, email: typeof user.email === 'string' ? user.email : '' }
+function issuerFor(request, env) {
+  if (env && env.MCP_HOSTED_PUBLIC_URL) return String(env.MCP_HOSTED_PUBLIC_URL).replace(/\/$/, '')
+  const url = new URL(request.url)
+  if (url.hostname.endsWith('supabase.co')) return 'https://annotated.click/mcp-hosted'
+  return `${url.origin}/mcp-hosted`
 }
 
-async function workspaceIdsFor(env, fetchImpl, userId, userToken) {
-  const rows = await rest(env, fetchImpl, `workspace_members?user_id=eq.${encodeURIComponent(userId)}&select=workspace_id`, userToken)
-  return (Array.isArray(rows) ? rows : []).map((row) => row.workspace_id).filter((id) => typeof id === 'string')
-}
-
-async function listAccountMeetings(env, fetchImpl, workspaceIds, userToken) {
-  if (!workspaceIds.length) return []
-  const filter = workspaceIds.map((id) => encodeURIComponent(id)).join(',')
-  const rows = await rest(
-    env,
-    fetchImpl,
-    `meetings?workspace_id=in.(${filter})&select=id,title,status,people,topics,preview,source,started_at,created_at,updated_at&order=updated_at.desc&limit=200`,
-    userToken,
-  )
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    people: Array.isArray(row.people) ? row.people : [],
-    topics: Array.isArray(row.topics) ? row.topics : [],
-    source: row.source || '',
-    summary: row.preview || '',
-    startedAt: row.started_at || row.created_at || row.updated_at || null,
-  }))
-}
-
-async function meetingIdsMatchingText(env, fetchImpl, query, userToken) {
-  const terms = String(query || '').trim().split(/\s+/).filter(Boolean).slice(0, 4)
-  const ids = new Set()
-  for (const term of terms) {
-    const pattern = encodeURIComponent(`%${term}%`)
-    const rows = await rest(env, fetchImpl, `utterances?text=ilike.${pattern}&select=meeting_id&limit=50`, userToken).catch(() => null)
-    for (const row of Array.isArray(rows) ? rows : []) {
-      if (row && typeof row.meeting_id === 'string') ids.add(row.meeting_id)
-    }
-  }
-  return ids
-}
-
-async function readAccountMeeting(env, fetchImpl, meeting, userToken) {
-  const id = encodeURIComponent(meeting.id)
-  const [notesRows, utteranceRows, actionRows] = await Promise.all([
-    rest(env, fetchImpl, `notes?meeting_id=eq.${id}&select=summary,takeaways,markdown`, userToken),
-    rest(env, fetchImpl, `utterances?meeting_id=eq.${id}&select=speaker,you,at_label,text&order=seq.asc`, userToken),
-    rest(env, fetchImpl, `action_items?meeting_id=eq.${id}&select=text,owner,due&order=position.asc`, userToken),
-  ])
-  const notes = Array.isArray(notesRows) && notesRows[0] ? notesRows[0] : null
-  return {
-    id: meeting.id,
-    title: meeting.title,
-    status: meeting.status,
-    people: meeting.people,
-    topics: meeting.topics,
-    source: meeting.source,
-    summary: notes?.summary || meeting.summary || '',
-    takeaways: notes && Array.isArray(notes.takeaways) ? notes.takeaways : [],
-    markdown: notes?.markdown || '',
-    actions: (Array.isArray(actionRows) ? actionRows : []).map((row) => ({
-      text: row.text,
-      owner: row.owner || null,
-      due: row.due || null,
-    })),
-    transcript: (Array.isArray(utteranceRows) ? utteranceRows : []).map((row) => ({
-      at: row.at_label || '',
-      speaker: row.speaker || 'Speaker',
-      you: row.you === true,
-      text: row.text,
-    })),
-  }
-}
-
-async function runAccountTool(env, fetchImpl, token, name, args) {
-  const user = await userFromToken(env, fetchImpl, token)
-  if (!user) {
-    return textResult(
-      'Hosted MCP needs your annotated session: send Authorization: Bearer <access token> from a signed-in annotated account. Local notes are available anytime via the desktop MCP server.',
-      true,
-    )
-  }
-  const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.max(1, Math.min(100, args.limit)) : 20
-  const workspaceIds = await workspaceIdsFor(env, fetchImpl, user.id, token)
-  const meetings = await listAccountMeetings(env, fetchImpl, workspaceIds, token)
-
-  if (name === 'list_meetings') {
-    const query = typeof args.query === 'string' ? args.query.trim() : ''
-    const rows = query ? searchMeetings(meetings, query, limit) : meetings.slice(0, limit)
-    return textResult(JSON.stringify({ meetings: rows.map(listRow) }, null, 2))
-  }
-
-  if (name === 'search_meetings') {
-    const query = typeof args.query === 'string' ? args.query.trim() : ''
-    if (!query) return textResult('query is required', true)
-    const localHits = searchMeetings(meetings, query, limit)
-    const seen = new Set(localHits.map((row) => row.id))
-    const textIds = await meetingIdsMatchingText(env, fetchImpl, query, token)
-    const extra = meetings.filter((row) => textIds.has(row.id) && !seen.has(row.id))
-    const rows = [...localHits, ...extra].slice(0, limit)
-    return textResult(JSON.stringify({ meetings: rows.map(listRow), query }, null, 2))
-  }
-
-  if (name === 'read_meeting') {
-    const meetingId = typeof args.meetingId === 'string' ? args.meetingId.trim() : ''
-    if (!meetingId) return textResult('meetingId is required', true)
-    const meeting = findMeeting(meetings, meetingId)
-    if (!meeting) return textResult(`No meeting matched ${meetingId}`, true)
-    const full = await readAccountMeeting(env, fetchImpl, meeting, token)
-    return textResult(JSON.stringify(full, null, 2))
-  }
-
-  return notImplemented(name)
-}
-
-// --- Demo fallback (no Supabase env configured) ------------------------------
-
-function runDemoTool(env, name, args) {
-  if (env.MCP_HOSTED_STUB === 'not-implemented') {
-    return notImplemented(name)
-  }
-
-  const meetings = demoMeetings(env)
+function runTool(name, args, meetings) {
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? args.limit : 20
 
   if (name === 'list_meetings') {
@@ -261,11 +136,6 @@ function runDemoTool(env, name, args) {
   return notImplemented(name)
 }
 
-async function runTool(env, fetchImpl, token, name, args) {
-  if (configured(env)) return runAccountTool(env, fetchImpl, token, name, args)
-  return runDemoTool(env, name, args)
-}
-
 function listRow(meeting) {
   return {
     id: meeting.id,
@@ -277,7 +147,33 @@ function listRow(meeting) {
   }
 }
 
-async function handleJsonRpc(env, fetchImpl, token, message) {
+async function meetingsForCall(request, env, overrides) {
+  if (env && env.MCP_HOSTED_STUB === 'not-implemented') return { stub: true }
+  const token = bearer(request)
+  if (token && token.startsWith('amcp.')) {
+    const session = verifySession(env, token)
+    if (!session) return { error: 'That hosted MCP token is not valid. Create a new one from annotated.click/account.' }
+    const store = meetingStore(env, overrides)
+    if (!store) return { error: 'Cloud meetings are not configured on this server.' }
+    return { meetings: await loadCloudMeetings(store, session.sub) }
+  }
+  if (token) {
+    const store = meetingStore(env, overrides)
+    if (!store) return { error: 'That credential is not a hosted MCP token.' }
+    const user = await store.userFromToken(token)
+    if (!user) return { error: 'That account token was not accepted.' }
+    return { meetings: await loadCloudMeetings(store, user.id) }
+  }
+  if (!allowDemo(env)) {
+    return {
+      error:
+        'Sign in before reading cloud meetings. POST /mcp-hosted/session with your annotated access token, or complete OAuth at /mcp-hosted/oauth/authorize. Local notes stay on `bun run mcp`.',
+    }
+  }
+  return { meetings: demoMeetings(env) }
+}
+
+async function handleJsonRpc(request, env, message, overrides) {
   if (!message || typeof message !== 'object') {
     return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }
   }
@@ -307,8 +203,12 @@ async function handleJsonRpc(env, fetchImpl, token, message) {
   if (method === 'tools/call') {
     const toolName = params && params.name
     const args = params && params.arguments && typeof params.arguments === 'object' ? params.arguments : {}
-    const result = await runTool(env, fetchImpl, token, toolName, args)
-    return { jsonrpc: '2.0', id, result }
+    if (env && env.MCP_HOSTED_STUB === 'not-implemented') {
+      return { jsonrpc: '2.0', id, result: notImplemented(toolName) }
+    }
+    const loaded = await meetingsForCall(request, env, overrides)
+    if (loaded.error) return { jsonrpc: '2.0', id, result: textResult(loaded.error, true) }
+    return { jsonrpc: '2.0', id, result: runTool(toolName, args, loaded.meetings || []) }
   }
 
   if (method === 'ping') {
@@ -323,19 +223,29 @@ function sseFrame(event, data) {
 }
 
 export async function handleMcpHosted(request, env, overrides = {}) {
+  if (request.method === 'OPTIONS') return json({ ok: true }, 204)
+
   const path = mcpHostedPath(request.url)
-  const fetchImpl = overrides.fetchImpl || fetch
-  const token = bearer(request)
+  const oauth = await handleOAuthRequest(request, env || {}, path, {
+    issuer: issuerFor(request, env || {}),
+    resolveUser: async (token) => {
+      const store = meetingStore(env || {}, overrides)
+      if (!store) return null
+      return store.userFromToken(token)
+    },
+  })
+  if (oauth) return oauth
 
   if (path === '/mcp-hosted' && request.method === 'GET') {
+    const authed = Boolean(env && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
     return json({
       ok: true,
       transport: 'http+json-rpc',
       sse: '/mcp-hosted/sse',
       message: 'POST /mcp-hosted/message with JSON-RPC body',
-      auth: 'Authorization: Bearer <annotated session access token>',
-      oauth: 'todo',
-      data: configured(env) ? 'account' : 'demo',
+      oauth: '/mcp-hosted/oauth/authorize',
+      session: 'POST /mcp-hosted/session',
+      auth: authed ? 'signed-session' : 'demo',
       tools: TOOLS.map((tool) => tool.name),
     })
   }
@@ -344,9 +254,7 @@ export async function handleMcpHosted(request, env, overrides = {}) {
     const stream = new ReadableStream({
       start(controller) {
         const encoder = new TextEncoder()
-        controller.enqueue(
-          encoder.encode(sseFrame('endpoint', { post: '/mcp-hosted/message' })),
-        )
+        controller.enqueue(encoder.encode(sseFrame('endpoint', { post: '/mcp-hosted/message' })))
         controller.enqueue(
           encoder.encode(
             sseFrame('server', {
@@ -375,7 +283,7 @@ export async function handleMcpHosted(request, env, overrides = {}) {
     } catch {
       return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400)
     }
-    const response = await handleJsonRpc(env, fetchImpl, token, message)
+    const response = await handleJsonRpc(request, env, message, overrides)
     if (!response) return new Response(null, { status: 204 })
     return json(response)
   }

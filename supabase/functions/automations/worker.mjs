@@ -1,5 +1,8 @@
 import { runActions } from './connectors/index.mjs'
-import { automationRuleSchema, ruleMatchesMeeting, validateRuleBody } from './rules.mjs'
+import { handleHookApi } from './hooks.mjs'
+import { handleIntegrationApi } from './integrations-api.mjs'
+import { canonicalTrigger, automationRuleSchema, matchesConditions, matchesTrigger, validateRuleBody } from './rules.mjs'
+import { resolvePublicHost } from './ssrf.mjs'
 
 function log(event, fields) {
   console.log(JSON.stringify({ event, ...fields }))
@@ -52,7 +55,7 @@ async function readJson(request) {
 function normalizeMeeting(body, meetingId) {
   const fromBody = body.meeting && typeof body.meeting === 'object' ? body.meeting : null
   if (fromBody && typeof fromBody.id === 'string') {
-    return {
+    return attachAction({
       id: fromBody.id,
       title: typeof fromBody.title === 'string' ? fromBody.title : 'Untitled meeting',
       summary: typeof fromBody.summary === 'string' ? fromBody.summary : '',
@@ -69,9 +72,10 @@ function normalizeMeeting(body, meetingId) {
       endedAt: typeof fromBody.endedAt === 'number' ? fromBody.endedAt : null,
       projectId: typeof fromBody.projectId === 'string' ? fromBody.projectId : '',
       tags: Array.isArray(fromBody.tags) ? fromBody.tags.map(String) : [],
-    }
+      emails: emailList(fromBody.emails),
+    }, fromBody, body)
   }
-  return {
+  const meeting = {
     id: meetingId,
     title: 'Untitled meeting',
     summary: '',
@@ -81,7 +85,43 @@ function normalizeMeeting(body, meetingId) {
     endedAt: null,
     projectId: '',
     tags: [],
+    emails: emailList(body.emails),
   }
+  return attachAction(meeting, fromBody, body)
+}
+
+function emailList(value) {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item) => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+}
+
+function normalizeAction(item) {
+  if (!item || typeof item !== 'object') return null
+  const text = String(item.text || '').trim()
+  if (!text) return null
+  return {
+    id: String(item.id || ''),
+    text,
+    owner: item.owner != null ? String(item.owner) : null,
+    due: item.due != null ? String(item.due) : null,
+  }
+}
+
+function attachAction(meeting, fromBody, body) {
+  const actionItem = normalizeAction(fromBody && fromBody.actionItem) || normalizeAction(body.actionItem)
+  const already = actionItem
+    ? meeting.actionItems.some((item) => (actionItem.id && item.id === actionItem.id) || item.text === actionItem.text)
+    : false
+  if (actionItem && !already) {
+    meeting.actionItems = [...meeting.actionItems, actionItem]
+  }
+  meeting.actionItem = actionItem
+  if (!meeting.emails.length) meeting.emails = emailList(body.emails)
+  return meeting
 }
 
 function mapRuleRow(row) {
@@ -196,6 +236,75 @@ export function createSupabaseAutomations({ url, serviceKey, userToken, fetchImp
       )
       return Array.isArray(rows) ? rows.map(mapIntegrationRow) : []
     },
+    async upsertIntegration(userId, input) {
+      const rows = await rest(
+        `integrations?user_id=eq.${encodeURIComponent(userId)}&provider=eq.${encodeURIComponent(input.provider)}&select=id,provider,label,config,credentials_encrypted,created_at,updated_at&limit=1`,
+      )
+      const existing = Array.isArray(rows) ? rows[0] : null
+      const config = {
+        ...(existing && existing.config && typeof existing.config === 'object' ? existing.config : {}),
+        ...(input.config && typeof input.config === 'object' ? input.config : {}),
+      }
+      const body = {
+        label: typeof input.label === 'string' ? input.label : (existing && existing.label) || input.provider,
+        config,
+        updated_at: new Date().toISOString(),
+      }
+      if (typeof input.credentialsEncrypted === 'string') body.credentials_encrypted = input.credentialsEncrypted
+      if (input.clearCredentials === true) body.credentials_encrypted = null
+      if (existing) {
+        const updated = await rest(
+          `integrations?id=eq.${encodeURIComponent(existing.id)}&user_id=eq.${encodeURIComponent(userId)}`,
+          {
+            method: 'PATCH',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify(body),
+          },
+        )
+        const row = Array.isArray(updated) ? updated[0] : updated
+        return row ? mapIntegrationRow(row) : null
+      }
+      const created = await rest('integrations', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          user_id: userId,
+          provider: input.provider,
+          ...body,
+          credentials_encrypted: Object.prototype.hasOwnProperty.call(body, 'credentials_encrypted')
+            ? body.credentials_encrypted
+            : null,
+        }),
+      })
+      const row = Array.isArray(created) ? created[0] : created
+      return row ? mapIntegrationRow(row) : null
+    },
+    async deleteIntegration(userId, id) {
+      const existing = await rest(
+        `integrations?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}&select=id`,
+      )
+      if (!Array.isArray(existing) || !existing[0]) return { ok: false }
+      await rest(`integrations?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+      })
+      return { ok: true }
+    },
+    async insertIntegration(userId, input) {
+      const created = await rest('integrations', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          user_id: userId,
+          provider: input.provider,
+          label: typeof input.label === 'string' ? input.label : input.provider,
+          config: input.config && typeof input.config === 'object' ? input.config : {},
+          credentials_encrypted: input.credentialsEncrypted || null,
+        }),
+      })
+      const row = Array.isArray(created) ? created[0] : created
+      return row ? mapIntegrationRow(row) : null
+    },
     async insertRun(userId, payload) {
       const rows = await rest(
         'automation_runs',
@@ -270,6 +379,53 @@ export function createMemoryAutomations(seed = {}) {
     async listIntegrations(userId) {
       return [...integrations.values()].filter((r) => r.userId === userId)
     },
+    async upsertIntegration(userId, input) {
+      const existing = [...integrations.values()].find((row) => row.userId === userId && row.provider === input.provider)
+      if (existing) {
+        if (typeof input.label === 'string') existing.label = input.label
+        if (input.config && typeof input.config === 'object') {
+          existing.config = { ...(existing.config || {}), ...input.config }
+        }
+        if (typeof input.credentialsEncrypted === 'string') existing.credentialsEncrypted = input.credentialsEncrypted
+        if (input.clearCredentials === true) existing.credentialsEncrypted = null
+        existing.updatedAt = new Date().toISOString()
+        return existing
+      }
+      const id = `int_${integrationSeq++}`
+      const saved = {
+        id,
+        userId,
+        provider: input.provider,
+        label: typeof input.label === 'string' ? input.label : input.provider,
+        config: input.config && typeof input.config === 'object' ? { ...input.config } : {},
+        credentialsEncrypted: input.clearCredentials === true ? null : input.credentialsEncrypted || null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+      integrations.set(id, saved)
+      return saved
+    },
+    async deleteIntegration(userId, id) {
+      const row = integrations.get(id)
+      if (!row || row.userId !== userId) return { ok: false }
+      integrations.delete(id)
+      return { ok: true }
+    },
+    async insertIntegration(userId, input) {
+      const id = `int_${integrationSeq++}`
+      const saved = {
+        id,
+        userId,
+        provider: input.provider,
+        label: typeof input.label === 'string' ? input.label : input.provider,
+        config: input.config && typeof input.config === 'object' ? { ...input.config } : {},
+        credentialsEncrypted: input.credentialsEncrypted || null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+      integrations.set(id, saved)
+      return saved
+    },
     async insertRun(userId, payload) {
       const row = { id: `run_${runs.length + 1}`, userId, ...payload }
       runs.push(row)
@@ -311,6 +467,23 @@ export async function handleAutomations(request, env, overrides = {}) {
         return base
       }
   const store = storeFactory()
+  const resolveHost = Object.prototype.hasOwnProperty.call(overrides, 'resolveHost')
+    ? overrides.resolveHost
+    : resolvePublicHost
+
+  const integrationResponse = await handleIntegrationApi(request, path, {
+    store,
+    env: env || {},
+    fetchImpl,
+    token,
+    json,
+    readJson,
+    log,
+  })
+  if (integrationResponse) return integrationResponse
+
+  const hookResponse = await handleHookApi(request, path, { store, token, json, readJson, log })
+  if (hookResponse) return hookResponse
 
   if (path === '/api/rules/schema' && request.method === 'GET') {
     return json({ ok: true, schema: automationRuleSchema() })
@@ -379,6 +552,8 @@ export async function handleAutomations(request, env, overrides = {}) {
     if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
     const meetingId = typeof body.value.meetingId === 'string' ? body.value.meetingId.trim() : ''
     if (!meetingId) return json({ ok: false, reason: 'meeting_id' }, 400)
+    const event = canonicalTrigger(typeof body.value.event === 'string' ? body.value.event : 'meeting.ready')
+    if (!event) return json({ ok: false, reason: 'trigger' }, 400)
     const meeting = normalizeMeeting(body.value, meetingId)
 
     const rules = await store.listRules(user.id)
@@ -397,13 +572,32 @@ export async function handleAutomations(request, env, overrides = {}) {
 
     const executions = []
     for (const rule of rules) {
-      const row = { enabled: rule.enabled, rule: rule.rule }
-      if (!ruleMatchesMeeting(row, meeting)) {
+      if (rule.enabled === false) {
         executions.push({
           ruleId: rule.id,
           ruleName: rule.name,
           status: 'skipped',
-          reason: 'no_match',
+          reason: 'disabled',
+          results: [],
+        })
+        continue
+      }
+      const ruleBody = rule.rule && typeof rule.rule === 'object' ? rule.rule : null
+      let reason = ''
+      if (!matchesTrigger(ruleBody, event)) reason = 'trigger'
+      else if (!matchesConditions(meeting, ruleBody && ruleBody.conditions)) reason = 'no_match'
+      if (reason) {
+        await store.insertRun(user.id, {
+          ruleId: rule.id,
+          meetingId,
+          status: 'skipped',
+          detail: { event, reason, results: [], meetingId: meeting.id },
+        })
+        executions.push({
+          ruleId: rule.id,
+          ruleName: rule.name,
+          status: 'skipped',
+          reason,
           results: [],
         })
         continue
@@ -411,6 +605,9 @@ export async function handleAutomations(request, env, overrides = {}) {
       const actions = Array.isArray(rule.rule.actions) ? rule.rule.actions : []
       const results = await runActions(meeting, actions, integrationsById, {
         fetchImpl,
+        resolveHost,
+        env: env || {},
+        event,
         log: (msg) => log('connector', { message: msg }),
       })
       const status = summarizeRunStatus(results)
@@ -418,13 +615,13 @@ export async function handleAutomations(request, env, overrides = {}) {
         ruleId: rule.id,
         meetingId,
         status,
-        detail: { results, meetingId: meeting.id },
+        detail: { event, results, meetingId: meeting.id },
       })
       executions.push({ ruleId: rule.id, ruleName: rule.name, status, results })
     }
 
-    log('automations_run', { ok: true, meetingId, count: executions.length })
-    return json({ ok: true, meetingId, executions })
+    log('automations_run', { ok: true, meetingId, event, count: executions.length })
+    return json({ ok: true, meetingId, event, executions })
   }
 
   return json({ ok: false, reason: 'not_found' }, 404)

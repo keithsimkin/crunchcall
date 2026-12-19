@@ -44,7 +44,7 @@ export type EngineAction = {
 const accents: ProjectAccent[] = ['green', 'blue', 'violet', 'amber', 'rose', 'slate']
 
 export function asStatus(value: string): MeetingStatus {
-  if (value === 'live' || value === 'processing' || value === 'ready' || value === 'draft') return value
+  if (value === 'live' || value === 'processing' || value === 'ready' || value === 'draft' || value === 'failed') return value
   return 'draft'
 }
 

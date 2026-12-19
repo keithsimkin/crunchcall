@@ -1,10 +1,12 @@
-import { draftBotNotes } from './draft.mjs'
+import { accountEntitlements } from '../../../licensing/plans.mjs'
+import { normalizeEmail } from '../redeem/sign.mjs'
 import {
   createRecallClient,
-  isTerminalBotCode,
+  meetingPlatform,
+  meetingStatusForBotCode,
+  meetingTitle,
   parseRecallStatusWebhook,
-  parseRecallTranscript,
-  validMeetingUrl,
+  shouldPullTranscript,
   verifyRecallWebhook,
 } from './recall.mjs'
 
@@ -39,6 +41,12 @@ export function botPath(url) {
   return path
 }
 
+function bearer(request) {
+  const header = request.headers.get('authorization') || ''
+  const match = /^Bearer\s+(\S+)/i.exec(header)
+  return match ? match[1] : ''
+}
+
 function serviceHeaders(serviceKey, extra) {
   return {
     apikey: serviceKey,
@@ -46,6 +54,10 @@ function serviceHeaders(serviceKey, extra) {
     'Content-Type': 'application/json',
     ...(extra || {}),
   }
+}
+
+function isUuid(value) {
+  return typeof value === 'string' && UUID_RE.test(value)
 }
 
 export function createSupabaseBotJobs({ url, serviceKey, fetchImpl }) {
@@ -68,7 +80,114 @@ export function createSupabaseBotJobs({ url, serviceKey, fetchImpl }) {
   }
 
   return {
-    kind: 'supabase',
+    async userFromToken(token) {
+      if (!token) return null
+      const response = await fetchFn(`${root}/auth/v1/user`, {
+        headers: { apikey: serviceKey, Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) return null
+      const user = await response.json().catch(() => null)
+      const email = normalizeEmail(user && user.email)
+      if (!user || typeof user.id !== 'string' || !email) return null
+      return { id: user.id, email }
+    },
+
+    async botEntitled(user, nowSeconds) {
+      if (!user || !user.email) return false
+      const rows = await rest(
+        `billing_subscriptions?email=eq.${encodeURIComponent(user.email)}&status=eq.active&select=plan_id,status,period_end&order=updated_at.desc&limit=1`,
+      )
+      const row = Array.isArray(rows) ? rows[0] : null
+      const subscription = row
+        ? { status: row.status, planId: row.plan_id, periodEnd: row.period_end }
+        : null
+      return accountEntitlements({ orders: [], subscription, nowSeconds }).entitlements.bot
+    },
+
+    async ensureBotMeeting({ user, workspaceId, meetingId, meetingUrl, platform }) {
+      if (workspaceId && !isUuid(workspaceId)) return { ok: false, reason: 'workspace', status: 400 }
+      if (meetingId && isUuid(meetingId)) {
+        const rows = await rest(`meetings?id=eq.${encodeURIComponent(meetingId)}&select=id,workspace_id`)
+        const row = Array.isArray(rows) ? rows[0] : null
+        if (!row || typeof row.id !== 'string') return { ok: false, reason: 'meeting', status: 404 }
+        const member = await rest(
+          `workspace_members?workspace_id=eq.${encodeURIComponent(row.workspace_id)}&user_id=eq.${encodeURIComponent(user.id)}&select=workspace_id`,
+        )
+        if (!Array.isArray(member) || !member.length) return { ok: false, reason: 'workspace', status: 403 }
+        if (workspaceId && workspaceId !== row.workspace_id) return { ok: false, reason: 'workspace', status: 403 }
+        return { ok: true, meetingId: row.id, workspaceId: row.workspace_id, created: false }
+      }
+
+      let workspace = workspaceId || ''
+      if (workspace) {
+        const member = await rest(
+          `workspace_members?workspace_id=eq.${encodeURIComponent(workspace)}&user_id=eq.${encodeURIComponent(user.id)}&select=workspace_id`,
+        )
+        if (!Array.isArray(member) || !member.length) return { ok: false, reason: 'workspace', status: 403 }
+      } else {
+        const memberships = await rest(
+          `workspace_members?user_id=eq.${encodeURIComponent(user.id)}&select=workspace_id&limit=1`,
+        )
+        const existing = Array.isArray(memberships) ? memberships[0] : null
+        if (existing && typeof existing.workspace_id === 'string') {
+          workspace = existing.workspace_id
+        } else {
+          const local = user.email.split('@')[0].replace(/[^\w .'-]/g, '').trim()
+          const name = (local ? `${local}'s workspace` : 'Personal').slice(0, 120)
+          const createdWorkspace = await rest('workspaces', {
+            method: 'POST',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify({ name, personal: true }),
+          })
+          const workspaceRow = Array.isArray(createdWorkspace) ? createdWorkspace[0] : null
+          if (!workspaceRow || typeof workspaceRow.id !== 'string') {
+            const error = new Error('supabase')
+            error.reason = 'unavailable'
+            throw error
+          }
+          await rest('workspace_members', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({ workspace_id: workspaceRow.id, user_id: user.id, role: 'owner' }),
+          })
+          workspace = workspaceRow.id
+        }
+      }
+
+      const clientId = meetingId ? meetingId.slice(0, 128) : ''
+      if (clientId) {
+        const existing = await rest(
+          `meetings?workspace_id=eq.${encodeURIComponent(workspace)}&client_id=eq.${encodeURIComponent(clientId)}&select=id,workspace_id`,
+        )
+        const row = Array.isArray(existing) ? existing[0] : null
+        if (row && typeof row.id === 'string') {
+          return { ok: true, meetingId: row.id, workspaceId: row.workspace_id, created: false }
+        }
+      }
+
+      const created = await rest('meetings', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          workspace_id: workspace,
+          title: meetingTitle(platform),
+          status: 'draft',
+          source: 'bot',
+          preview: meetingUrl.slice(0, 2000),
+          client_id: clientId || null,
+          created_by: isUuid(user.id) ? user.id : null,
+          updated_at: new Date().toISOString(),
+        }),
+      })
+      const row = Array.isArray(created) ? created[0] : null
+      if (!row || typeof row.id !== 'string') {
+        const error = new Error('supabase')
+        error.reason = 'unavailable'
+        throw error
+      }
+      return { ok: true, meetingId: row.id, workspaceId: workspace, created: true }
+    },
+
     async insertJob(record) {
       const rows = await rest('bot_jobs', {
         method: 'POST',
@@ -78,6 +197,8 @@ export function createSupabaseBotJobs({ url, serviceKey, fetchImpl }) {
           meeting_url: record.meetingUrl,
           meeting_id: record.meetingId || null,
           workspace_id: record.workspaceId || null,
+          user_id: isUuid(record.userId) ? record.userId : null,
+          platform: record.platform || null,
           status_code: record.statusCode || 'scheduled',
         }),
       })
@@ -96,9 +217,10 @@ export function createSupabaseBotJobs({ url, serviceKey, fetchImpl }) {
         statusCode: row.status_code,
       }
     },
+
     async updateStatus({ recallBotId, statusCode, subCode, updatedAt }) {
       const rows = await rest(
-        `bot_jobs?recall_bot_id=eq.${encodeURIComponent(recallBotId)}&select=id,recall_bot_id,status_code`,
+        `bot_jobs?recall_bot_id=eq.${encodeURIComponent(recallBotId)}&select=id,recall_bot_id,status_code,meeting_id`,
         { method: 'GET' },
       )
       const row = Array.isArray(rows) ? rows[0] : null
@@ -113,126 +235,97 @@ export function createSupabaseBotJobs({ url, serviceKey, fetchImpl }) {
           updated_at: new Date().toISOString(),
         }),
       })
-      return { ok: true, id: row.id }
+      return { ok: true, id: row.id, meetingId: row.meeting_id || '' }
     },
-    async getJob(recallBotId) {
-      const rows = await rest(
-        `bot_jobs?recall_bot_id=eq.${encodeURIComponent(recallBotId)}&select=id,recall_bot_id,meeting_url,meeting_id,workspace_id,status_code&limit=1`,
-      )
-      const row = Array.isArray(rows) ? rows[0] : null
-      if (!row) return null
-      return {
-        id: row.id,
-        recallBotId: row.recall_bot_id,
-        meetingUrl: row.meeting_url,
-        meetingId: row.meeting_id || '',
-        workspaceId: row.workspace_id || '',
-        statusCode: row.status_code,
-        title: row.title || null,
-      }
-    },
-    async markIngested(recallBotId, meetingId) {
-      await rest(`bot_jobs?recall_bot_id=eq.${encodeURIComponent(recallBotId)}`, {
+
+    async markMeeting({ meetingId, status, preview, ended }) {
+      if (!isUuid(meetingId)) return { ok: false, reason: 'meeting' }
+      const patch = { status, updated_at: new Date().toISOString() }
+      if (ended) patch.ended_at = new Date().toISOString()
+      if (typeof preview === 'string') patch.preview = preview.slice(0, 2000)
+      await rest(`meetings?id=eq.${encodeURIComponent(meetingId)}`, {
         method: 'PATCH',
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({
-          status_code: 'ingested',
-          updated_at: new Date().toISOString(),
-        }),
-      }).catch(() => null)
-      return { meetingId }
-    },
-    async createMeetingFromBot({ workspaceId, existingMeetingId, clientId, title, utterances, notes, actionItems }) {
-      let meetingId = existingMeetingId || ''
-      if (!meetingId) {
-        const found = await rest(
-          `meetings?workspace_id=eq.${encodeURIComponent(workspaceId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id&limit=1`,
-        )
-        if (Array.isArray(found) && found[0]) {
-          meetingId = found[0].id
-        } else {
-          const created = await rest('meetings', {
-            method: 'POST',
-            headers: { Prefer: 'return=representation' },
-            body: JSON.stringify({
-              workspace_id: workspaceId,
-              client_id: clientId,
-              title: title || 'Untitled meeting',
-              status: 'ready',
-              source: 'Cloud bot',
-              preview: String(notes.summary || '').slice(0, 2000),
-              people: [...new Set(utterances.map((line) => line.speaker).filter((name) => name && name !== 'Unknown'))],
-              updated_at: new Date().toISOString(),
-            }),
-          })
-          const row = Array.isArray(created) ? created[0] : null
-          if (!row || typeof row.id !== 'string') throw new Error('meeting_create_failed')
-          meetingId = row.id
-        }
-      }
-      await rest('notes?on_conflict=meeting_id', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify({
-          meeting_id: meetingId,
-          summary: notes.summary,
-          takeaways: notes.takeaways,
-          markdown: notes.markdown,
-          updated_at: new Date().toISOString(),
-        }),
+        body: JSON.stringify(patch),
       })
-      await rest(`utterances?meeting_id=eq.${encodeURIComponent(meetingId)}`, { method: 'DELETE' })
-      if (utterances.length) {
-        await rest('utterances', {
-          method: 'POST',
-          headers: { Prefer: 'return=minimal' },
-          body: JSON.stringify(
-            utterances.slice(0, 5000).map((line, index) => ({
-              meeting_id: meetingId,
-              client_id: `u${index + 1}`,
-              speaker: line.speaker,
-              you: false,
-              at_label: line.startMs != null ? new Date(line.startMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
-              text: line.text,
-              started_at: line.startMs,
-              ended_at: line.endMs,
-              seq: index,
-            })),
-          ),
-        })
-      }
-      await rest(`action_items?meeting_id=eq.${encodeURIComponent(meetingId)}`, { method: 'DELETE' })
-      if (actionItems.length) {
-        await rest('action_items', {
-          method: 'POST',
-          headers: { Prefer: 'return=minimal' },
-          body: JSON.stringify(
-            actionItems.map((item, index) => ({
-              meeting_id: meetingId,
-              client_id: `a${index + 1}`,
-              text: item.text,
-              owner: item.owner || null,
-              due: item.due || null,
-              position: index,
-            })),
-          ),
-        })
-      }
-      return { meetingId }
+      return { ok: true }
+    },
+
+    async saveUtterances({ meetingId, utterances }) {
+      if (!isUuid(meetingId)) return { ok: false, reason: 'meeting' }
+      await rest(`utterances?meeting_id=eq.${encodeURIComponent(meetingId)}&client_id=like.recall*`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+      })
+      if (!utterances.length) return { ok: true, count: 0 }
+      await rest('utterances', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify(
+          utterances.map((line) => ({
+            meeting_id: meetingId,
+            client_id: line.clientId,
+            speaker: line.speaker || '',
+            you: false,
+            at_label: '',
+            text: line.text,
+            started_at: line.startedAt,
+            ended_at: line.endedAt,
+            seq: line.seq,
+          })),
+        ),
+      })
+      return { ok: true, count: utterances.length }
     },
   }
 }
 
-export function createMemoryBotJobs(seed = []) {
+export function createMemoryBotJobs(seed = [], options = {}) {
   const jobs = new Map()
-  const imported = new Map()
+  const meetings = new Map()
+  const users = new Map(Object.entries(options.users || {}))
   for (const row of seed) {
     jobs.set(row.recallBotId, { ...row })
+    if (row.meetingId) {
+      meetings.set(row.meetingId, {
+        id: row.meetingId,
+        workspaceId: row.workspaceId || '',
+        status: 'draft',
+        utterances: [],
+        preview: '',
+      })
+    }
   }
   let seq = 1
-  let meetingSeq = 1
   return {
-    kind: 'memory',
+    async userFromToken(token) {
+      if (!token) return null
+      return users.get(token) || null
+    },
+    async botEntitled(user, nowSeconds) {
+      if (!user) return false
+      const subscription = user.bot
+        ? { status: 'active', planId: user.planId || 'pro_monthly', periodEnd: user.periodEnd ?? null }
+        : null
+      return accountEntitlements({ orders: [], subscription, nowSeconds }).entitlements.bot
+    },
+    async ensureBotMeeting({ workspaceId, meetingId, meetingUrl, platform }) {
+      const id = meetingId || `meeting_${seq++}`
+      const ws = workspaceId || 'ws_personal'
+      const existing = meetings.get(id)
+      if (existing) return { ok: true, meetingId: existing.id, workspaceId: existing.workspaceId || ws, created: false }
+      meetings.set(id, {
+        id,
+        workspaceId: ws,
+        status: 'draft',
+        source: 'bot',
+        platform: platform || '',
+        meetingUrl,
+        utterances: [],
+        preview: meetingUrl,
+      })
+      return { ok: true, meetingId: id, workspaceId: ws, created: true }
+    },
     async insertJob(record) {
       const saved = {
         id: `job_${seq++}`,
@@ -240,9 +333,10 @@ export function createMemoryBotJobs(seed = []) {
         meetingUrl: record.meetingUrl,
         meetingId: record.meetingId || '',
         workspaceId: record.workspaceId || '',
+        userId: record.userId || '',
+        platform: record.platform || '',
         statusCode: record.statusCode || 'scheduled',
         statusSubCode: null,
-        title: record.title || null,
       }
       jobs.set(saved.recallBotId, saved)
       return saved
@@ -253,76 +347,29 @@ export function createMemoryBotJobs(seed = []) {
       row.statusCode = statusCode
       row.statusSubCode = subCode
       row.statusUpdatedAt = updatedAt
-      return { ok: true, id: row.id }
+      return { ok: true, id: row.id, meetingId: row.meetingId || '' }
     },
-    async getJob(recallBotId) {
-      return jobs.get(recallBotId) || null
+    async markMeeting({ meetingId, status, preview, ended }) {
+      const row = meetings.get(meetingId)
+      if (!row) return { ok: false, reason: 'unknown' }
+      row.status = status
+      if (typeof preview === 'string') row.preview = preview
+      if (ended) row.ended = true
+      return { ok: true }
     },
-    async markIngested(recallBotId, meetingId) {
-      const row = jobs.get(recallBotId)
-      if (row) row.statusCode = 'ingested'
-      return { meetingId }
-    },
-    async createMeetingFromBot({ existingMeetingId, clientId, title, utterances, notes, actionItems }) {
-      let meetingId = existingMeetingId || ''
-      if (!meetingId) {
-        const prior = [...imported.values()].find((entry) => entry.clientId === clientId)
-        meetingId = prior ? prior.meetingId : `bot_meeting_${meetingSeq++}`
-      }
-      imported.set(clientId, {
-        meetingId,
-        clientId,
-        title,
-        utterances,
-        notes,
-        actionItems,
-      })
-      return { meetingId }
+    async saveUtterances({ meetingId, utterances }) {
+      const row = meetings.get(meetingId)
+      if (!row) return { ok: false, reason: 'unknown' }
+      row.utterances = utterances.map((line) => ({ ...line }))
+      return { ok: true, count: utterances.length }
     },
     get(recallBotId) {
       return jobs.get(recallBotId) || null
     },
-    getImportedMeeting(recallBotId) {
-      return imported.get(`recall:${recallBotId}`) || null
+    meeting(meetingId) {
+      return meetings.get(meetingId) || null
     },
   }
-}
-
-/**
- * Fetch a finished bot's transcript from Recall and write it into the cloud
- * library as a ready meeting with notes + action items. Idempotent per bot:
- * re-ingesting replaces the meeting's lines instead of duplicating them.
- */
-export async function ingestBotTranscript({ recallBotId, store, recall }) {
-  if (!recall || typeof recall.getTranscript !== 'function') return { ok: false, reason: 'unavailable' }
-  if (!store || typeof store.getJob !== 'function') return { ok: false, reason: 'unavailable' }
-  const job = await store.getJob(recallBotId)
-  if (!job) return { ok: false, reason: 'unknown_bot' }
-  const payload = await recall.getTranscript(recallBotId)
-  const utterances = parseRecallTranscript(payload)
-  if (!utterances.length) return { ok: false, reason: 'empty_transcript', utteranceCount: 0 }
-  const clientId = `recall:${recallBotId}`.slice(0, 128)
-  const title = job.title || `Bot meeting · ${new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })}`
-  const notes = draftBotNotes(utterances, title)
-  const existingMeetingId =
-    job.meetingId && UUID_RE.test(job.meetingId) && store.kind === 'supabase' ? job.meetingId : ''
-  if (store.kind === 'supabase' && !existingMeetingId && !UUID_RE.test(job.workspaceId || '')) {
-    return { ok: false, reason: 'no_workspace', utteranceCount: utterances.length }
-  }
-  const bundle = await store.createMeetingFromBot({
-    workspaceId: job.workspaceId || '',
-    existingMeetingId,
-    clientId,
-    title,
-    utterances,
-    notes,
-    actionItems: notes.actionItems,
-  })
-  if (typeof store.markIngested === 'function') {
-    await store.markIngested(recallBotId, bundle.meetingId).catch(() => null)
-  }
-  log('ingest', { ok: true, recallBotId, meetingId: bundle.meetingId, utterances: utterances.length })
-  return { ok: true, meetingId: bundle.meetingId, utteranceCount: utterances.length }
 }
 
 async function readJson(request) {
@@ -336,6 +383,25 @@ async function readJson(request) {
   }
 }
 
+async function ingestTranscript({ recall, store, botId, meetingId }) {
+  if (!meetingId || !recall.fetchTranscript) return { pending: true }
+  const transcript = await recall.fetchTranscript(botId)
+  if (!transcript.ready) {
+    if (transcript.recordingId && recall.createAsyncTranscript) {
+      await recall.createAsyncTranscript(transcript.recordingId)
+    }
+    return { pending: true }
+  }
+  const utterances = transcript.utterances || []
+  await store.saveUtterances({ meetingId, utterances })
+  const preview = utterances
+    .map((line) => line.text)
+    .join(' ')
+    .slice(0, 500)
+  await store.markMeeting({ meetingId, status: 'ready', preview, ended: true })
+  return { pending: false, count: utterances.length }
+}
+
 export async function handleBot(request, env, overrides = {}) {
   const path = botPath(request.url)
   const fetchImpl = overrides.fetchImpl || fetch
@@ -347,53 +413,89 @@ export async function handleBot(request, env, overrides = {}) {
       fetchImpl,
     })
   const now = overrides.now ? overrides.now() : Math.floor(Date.now() / 1000)
-  const recall = overrides.recall || createRecallClient({
-    apiKey: env.RECALL_API_KEY || '',
-    baseUrl: env.RECALL_API_BASE || '',
-    fetchImpl,
-  })
+  const recall =
+    overrides.recall ||
+    createRecallClient({
+      apiKey: env.RECALL_API_KEY || '',
+      baseUrl: env.RECALL_API_BASE || '',
+      fetchImpl,
+    })
 
   if (path === '/api/bot/schedule' && request.method === 'POST') {
     const apiKey = env.RECALL_API_KEY || ''
     if (!apiKey) {
       return json({ ok: false, reason: 'unconfigured', message: 'RECALL_API_KEY is not set' }, 503)
     }
+    let user
+    try {
+      user = await store.userFromToken(bearer(request))
+    } catch {
+      log('schedule', { ok: false, reason: 'auth' })
+      return json({ ok: false, reason: 'unavailable' }, 502)
+    }
+    if (!user) return json({ ok: false, reason: 'auth' }, 401)
+    let entitled = false
+    try {
+      entitled = await store.botEntitled(user, now)
+    } catch {
+      log('schedule', { ok: false, reason: 'entitlement' })
+      return json({ ok: false, reason: 'unavailable' }, 502)
+    }
+    if (!entitled) return json({ ok: false, reason: 'entitlement' }, 403)
+
     const body = await readJson(request)
     if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
-    const meetingUrl =
-      body.value && typeof body.value.meetingUrl === 'string' ? body.value.meetingUrl.trim() : ''
-    if (!validMeetingUrl(meetingUrl)) return json({ ok: false, reason: 'meeting_url' }, 400)
+    const meetingUrl = body.value && typeof body.value.meetingUrl === 'string' ? body.value.meetingUrl.trim() : ''
+    const platform = meetingPlatform(meetingUrl)
+    if (!platform) return json({ ok: false, reason: 'meeting_url' }, 400)
     const meetingId = body.value && typeof body.value.meetingId === 'string' ? body.value.meetingId.trim() : ''
-    const workspaceId =
-      body.value && typeof body.value.workspaceId === 'string' ? body.value.workspaceId.trim() : ''
-    const title =
-      body.value && typeof body.value.title === 'string' ? body.value.title.trim().slice(0, 300) : ''
-    const metadata = {}
-    if (meetingId) metadata.meetingId = meetingId
-    if (workspaceId) metadata.workspaceId = workspaceId
-    if (title) metadata.title = title
+    const workspaceId = body.value && typeof body.value.workspaceId === 'string' ? body.value.workspaceId.trim() : ''
+
+    let ensured
+    try {
+      ensured = await store.ensureBotMeeting({ user, workspaceId, meetingId, meetingUrl, platform })
+    } catch {
+      log('schedule', { ok: false, reason: 'store' })
+      return json({ ok: false, reason: 'unavailable' }, 502)
+    }
+    if (!ensured.ok) return json({ ok: false, reason: ensured.reason }, ensured.status || 400)
+
+    const metadata = { meetingId: ensured.meetingId, workspaceId: ensured.workspaceId }
+    if (user.id) metadata.userId = user.id
     let created
     try {
       created = await recall.scheduleBot({ meetingUrl, metadata })
     } catch (error) {
+      if (ensured.created && ensured.meetingId) {
+        await store.markMeeting({ meetingId: ensured.meetingId, status: 'failed' }).catch(() => null)
+      }
       const status = error && error.status
       log('schedule', { ok: false, status: status || 'error' })
       if (status === 507) return json({ ok: false, reason: 'pool_exhausted' }, 503)
       return json({ ok: false, reason: 'recall' }, 502)
     }
-    const job = await store.insertJob({
-      recallBotId: created.botId,
-      meetingUrl,
-      meetingId,
-      workspaceId,
-      statusCode: 'scheduled',
-      title: title || null,
-    })
+    let job
+    try {
+      job = await store.insertJob({
+        recallBotId: created.botId,
+        meetingUrl,
+        meetingId: ensured.meetingId,
+        workspaceId: ensured.workspaceId,
+        userId: user.id,
+        platform,
+        statusCode: 'scheduled',
+      })
+    } catch {
+      log('schedule', { ok: false, reason: 'store', recallBotId: created.botId })
+      return json({ ok: false, reason: 'unavailable', recallBotId: created.botId }, 502)
+    }
     log('schedule', { ok: true, recallBotId: created.botId })
     return json({
       ok: true,
       jobId: job.id,
       recallBotId: created.botId,
+      meetingId: ensured.meetingId,
+      workspaceId: ensured.workspaceId,
       status: job.statusCode,
     })
   }
@@ -420,44 +522,35 @@ export async function handleBot(request, env, overrides = {}) {
       log('webhook', { ok: false, reason: updated.reason, recallBotId: parsed.botId })
       return text('ok')
     }
-    log('webhook', { ok: true, recallBotId: parsed.botId, status: parsed.code })
-    if (isTerminalBotCode(parsed.code)) {
+    const meetingId = updated.meetingId || ''
+    const pull = shouldPullTranscript(parsed.code, parsed.event)
+    if (meetingId && pull) {
+      await store.markMeeting({ meetingId, status: 'processing' })
       try {
-        const result = await ingestBotTranscript({ recallBotId: parsed.botId, store, recall })
-        log('webhook_ingest', { ok: result.ok, reason: result.reason || '', recallBotId: parsed.botId })
+        const ingested = await ingestTranscript({ recall, store, botId: parsed.botId, meetingId })
+        log('transcript', {
+          ok: true,
+          pending: Boolean(ingested.pending),
+          count: ingested.count || 0,
+          recallBotId: parsed.botId,
+        })
       } catch (error) {
-        log('webhook_ingest', { ok: false, reason: error instanceof Error ? error.message : 'ingest_failed', recallBotId: parsed.botId })
+        const status = error && error.status
+        log('transcript', { ok: false, status: status || 'error', recallBotId: parsed.botId })
+        if (status === 429 || (typeof status === 'number' && status >= 500)) return text('retry', 503)
+      }
+    } else if (meetingId) {
+      const status = meetingStatusForBotCode(parsed.code)
+      if (status) {
+        await store.markMeeting({
+          meetingId,
+          status,
+          ended: status === 'failed',
+        })
       }
     }
+    log('webhook', { ok: true, recallBotId: parsed.botId, status: parsed.code })
     return text('ok')
-  }
-
-  const ingestMatch = /^\/api\/bot\/([^/]+)\/ingest$/.exec(path)
-  if ((path === '/api/bot/ingest' || ingestMatch) && request.method === 'POST') {
-    const apiKey = env.RECALL_API_KEY || ''
-    if (!apiKey && !overrides.recall) {
-      return json({ ok: false, reason: 'unconfigured', message: 'RECALL_API_KEY is not set' }, 503)
-    }
-    let recallBotId = ingestMatch ? decodeURIComponent(ingestMatch[1]) : ''
-    if (!recallBotId) {
-      const body = await readJson(request)
-      if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
-      recallBotId =
-        (body.value && (body.value.recallBotId || body.value.botId)) || ''
-    }
-    if (!recallBotId || typeof recallBotId !== 'string') {
-      return json({ ok: false, reason: 'bot_id' }, 400)
-    }
-    try {
-      const result = await ingestBotTranscript({ recallBotId, store, recall })
-      if (result.ok) return json({ ok: true, meetingId: result.meetingId, utteranceCount: result.utteranceCount })
-      const status =
-        result.reason === 'unknown_bot' ? 404 : result.reason === 'empty_transcript' ? 409 : result.reason === 'no_workspace' ? 400 : 502
-      return json({ ok: false, reason: result.reason }, status)
-    } catch (error) {
-      log('ingest', { ok: false, reason: error instanceof Error ? error.message : 'ingest_failed' })
-      return json({ ok: false, reason: 'ingest_failed' }, 502)
-    }
   }
 
   return json({ ok: false, reason: 'not_found' }, 404)

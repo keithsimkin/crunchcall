@@ -1,3 +1,11 @@
+import {
+  answerQuestion,
+  generateMeetingNotes,
+  mapCitation,
+  searchCorpus,
+  shouldGenerateNotes,
+} from './writer.mjs'
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function log(event, fields) {
@@ -55,6 +63,20 @@ function asStringArray(value) {
 function isoFromMs(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
   return new Date(value).toISOString()
+}
+
+/** Last-write-wins: a missing stored note loses; equal timestamps count as the incoming write. */
+export function noteIsNewer(existingUpdatedAt, incomingMs) {
+  if (existingUpdatedAt == null || existingUpdatedAt === '') return true
+  const stored = typeof existingUpdatedAt === 'number' ? existingUpdatedAt : Date.parse(String(existingUpdatedAt))
+  if (!Number.isFinite(stored)) return true
+  const incoming = typeof incomingMs === 'number' && Number.isFinite(incomingMs) ? incomingMs : Date.now()
+  return incoming >= stored
+}
+
+function nextMeetingId() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
 }
 
 export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
@@ -219,34 +241,58 @@ export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
     },
 
     async replaceChildren(meetingId, { notes, utterances, actionItems }) {
+      let notesWritten = !notes
       if (notes && typeof notes === 'object') {
-        await rest(`notes?on_conflict=meeting_id`, {
-          method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-          body: JSON.stringify({
-            meeting_id: meetingId,
-            summary: asString(notes.summary, 50_000),
-            takeaways: Array.isArray(notes.takeaways) ? notes.takeaways.slice(0, 200) : [],
-            markdown: asString(notes.markdown, 200_000),
-            ask_json: Array.isArray(notes.ask) ? notes.ask.slice(0, 500) : [],
-            updated_at: new Date().toISOString(),
-          }),
-        })
+        const existing = await rest(
+          `notes?meeting_id=eq.${encodeURIComponent(meetingId)}&select=updated_at`,
+        )
+        const row = Array.isArray(existing) ? existing[0] : null
+        const incomingAt = typeof notes.updatedAt === 'number' ? notes.updatedAt : Date.now()
+        if (noteIsNewer(row && row.updated_at, incomingAt)) {
+          await rest('notes?on_conflict=meeting_id', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify({
+              meeting_id: meetingId,
+              summary: asString(notes.summary, 50_000),
+              takeaways: Array.isArray(notes.takeaways) ? notes.takeaways.slice(0, 200) : [],
+              markdown: asString(notes.markdown, 200_000),
+              ask_json: Array.isArray(notes.ask) ? notes.ask.slice(0, 500) : [],
+              updated_at: new Date(incomingAt).toISOString(),
+            }),
+          })
+          notesWritten = true
+        } else {
+          notesWritten = false
+        }
       }
 
       if (Array.isArray(utterances)) {
-        await rest(`utterances?meeting_id=eq.${encodeURIComponent(meetingId)}`, { method: 'DELETE' })
-        const rows = utterances.slice(0, 5000).map((line, index) => ({
-          meeting_id: meetingId,
-          client_id: asString(line.id, 128) || null,
-          speaker: asString(line.speaker, 200),
-          you: line.you === true,
-          at_label: asString(line.at, 80),
-          text: asString(line.text, 20_000),
-          started_at: typeof line.startedAt === 'number' ? line.startedAt : null,
-          ended_at: typeof line.endedAt === 'number' ? line.endedAt : null,
-          seq: index,
-        }))
+        const existing = await rest(
+          `utterances?meeting_id=eq.${encodeURIComponent(meetingId)}&select=client_id`,
+        )
+        const known = new Set(
+          (Array.isArray(existing) ? existing : [])
+            .map((line) => line.client_id)
+            .filter((id) => typeof id === 'string' && id),
+        )
+        const rows = []
+        for (const [index, line] of utterances.slice(0, 5000).entries()) {
+          const clientId = asString(line.id, 128) || null
+          if (clientId && known.has(clientId)) continue
+          if (clientId) known.add(clientId)
+          rows.push({
+            meeting_id: meetingId,
+            client_id: clientId,
+            speaker: asString(line.speaker, 200),
+            you: line.you === true,
+            at_label: asString(line.at, 80),
+            text: asString(line.text, 20_000),
+            started_at: typeof line.startedAt === 'number' ? line.startedAt : null,
+            ended_at: typeof line.endedAt === 'number' ? line.endedAt : null,
+            seq: typeof line.seq === 'number' ? line.seq : index,
+          })
+        }
         if (rows.length) {
           await rest('utterances', {
             method: 'POST',
@@ -256,8 +302,11 @@ export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
         }
       }
 
-      if (Array.isArray(actionItems)) {
-        await rest(`action_items?meeting_id=eq.${encodeURIComponent(meetingId)}`, { method: 'DELETE' })
+      if (Array.isArray(actionItems) && notesWritten) {
+        await rest(`action_items?meeting_id=eq.${encodeURIComponent(meetingId)}`, {
+          method: 'DELETE',
+          headers: { Prefer: 'return=minimal' },
+        })
         const rows = actionItems.slice(0, 500).map((item, index) => ({
           meeting_id: meetingId,
           client_id: asString(item.id, 128) || null,
@@ -274,6 +323,24 @@ export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
           })
         }
       }
+    },
+
+    async deleteMeeting(id) {
+      await rest(`meetings?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+      })
+      return true
+    },
+
+    async deleteByClient(workspaceId, clientId) {
+      const rows = await rest(
+        `meetings?workspace_id=eq.${encodeURIComponent(workspaceId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id`,
+      )
+      const existing = Array.isArray(rows) ? rows[0] : null
+      if (!existing || !existing.id) return null
+      await this.deleteMeeting(existing.id)
+      return existing.id
     },
 
     async syncUpload({ workspaceId, userId, payload }) {
@@ -300,6 +367,19 @@ export function createSupabaseMeetings({ url, serviceKey, fetchImpl }) {
       })
       return { meetingId, clientId }
     },
+
+    async search(workspaceIds, query, scope = {}) {
+      const q = asString(query, 500).trim()
+      if (!workspaceIds.length || !q) return []
+      const body = { search_query: q, workspace_ids: workspaceIds }
+      if (scope.meetingId) body.only_ref = asString(String(scope.meetingId), 128)
+      const rows = await rest('rpc/search_meeting_corpus', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(body),
+      })
+      return (Array.isArray(rows) ? rows : []).map(mapCitation)
+    },
   }
 }
 
@@ -313,6 +393,11 @@ export function createMemoryMeetings(seed = {}) {
 
   function key(userId, workspaceId) {
     return `${userId}:${workspaceId}`
+  }
+
+  function nextMeetingId() {
+    const n = (meetings.size + 1).toString(16).padStart(12, '0')
+    return `00000000-0000-4000-8000-${n}`
   }
 
   if (seed.workspaceId && seed.userId) {
@@ -357,7 +442,7 @@ export function createMemoryMeetings(seed = {}) {
       }
     },
     async createMeeting({ workspaceId, userId, body }) {
-      const id = `meet_${meetings.size + 1}`
+      const id = nextMeetingId()
       const row = {
         id,
         workspace_id: workspaceId,
@@ -376,15 +461,53 @@ export function createMemoryMeetings(seed = {}) {
           return row.id
         }
       }
-      const id = `meet_${meetings.size + 1}`
+      const id = nextMeetingId()
       const row = { id, workspace_id: workspaceId, client_id: clientId, ...patch }
       meetings.set(id, row)
       return id
     },
     async replaceChildren(meetingId, { notes, utterances, actionItems }) {
-      if (notes) notesByMeeting.set(meetingId, notes)
-      if (utterances) utterancesByMeeting.set(meetingId, utterances)
-      if (actionItems) actionsByMeeting.set(meetingId, actionItems)
+      let notesWritten = !notes
+      if (notes && typeof notes === 'object') {
+        const current = notesByMeeting.get(meetingId)
+        const incomingAt = typeof notes.updatedAt === 'number' ? notes.updatedAt : Date.now()
+        if (noteIsNewer(current && current.updatedAt, incomingAt)) {
+          notesByMeeting.set(meetingId, { ...notes, updatedAt: incomingAt })
+          notesWritten = true
+        } else {
+          notesWritten = false
+        }
+      }
+      if (Array.isArray(utterances)) {
+        const current = utterancesByMeeting.get(meetingId) || []
+        const known = new Set(current.map((line) => line.id || line.client_id).filter(Boolean))
+        const next = current.slice()
+        for (const line of utterances) {
+          const id = line.id || line.client_id
+          if (id && known.has(id)) continue
+          if (id) known.add(id)
+          next.push(line)
+        }
+        utterancesByMeeting.set(meetingId, next)
+      }
+      if (Array.isArray(actionItems) && notesWritten) actionsByMeeting.set(meetingId, actionItems)
+    },
+    async deleteMeeting(id) {
+      if (!meetings.has(id)) return false
+      meetings.delete(id)
+      notesByMeeting.delete(id)
+      utterancesByMeeting.delete(id)
+      actionsByMeeting.delete(id)
+      return true
+    },
+    async deleteByClient(workspaceId, clientId) {
+      for (const row of meetings.values()) {
+        if (row.workspace_id === workspaceId && row.client_id === clientId) {
+          await this.deleteMeeting(row.id)
+          return row.id
+        }
+      }
+      return null
     },
     async syncUpload({ workspaceId, userId, payload }) {
       const meeting = payload.meeting || {}
@@ -401,6 +524,23 @@ export function createMemoryMeetings(seed = {}) {
         actionItems: payload.actionItems || payload.actions,
       })
       return { meetingId, clientId }
+    },
+
+    async search(workspaceIds, query, scope = {}) {
+      const records = []
+      for (const meeting of meetings.values()) {
+        if (!workspaceIds.includes(meeting.workspace_id)) continue
+        if (scope.meetingId) {
+          const ref = String(scope.meetingId)
+          if (meeting.id !== ref && meeting.client_id !== ref) continue
+        }
+        records.push({
+          meeting,
+          notes: notesByMeeting.get(meeting.id) || null,
+          utterances: utterancesByMeeting.get(meeting.id) || [],
+        })
+      }
+      return searchCorpus(records, query)
     },
   }
 }
@@ -483,18 +623,130 @@ export async function handleMeetings(request, env, overrides = {}) {
     })
     if (result.error === 'client') return json({ ok: false, reason: 'client' }, 400)
     if (result.error) return json({ ok: false, reason: 'unavailable' }, 503)
-    log('sync', { ok: true, meetingId: result.meetingId })
-    return json({ ok: true, meetingId: result.meetingId, clientId: result.clientId })
+    let notesGenerated = false
+    let writer = null
+    let model = null
+    if (shouldGenerateNotes(body.value)) {
+      try {
+        const generated = await generateMeetingNotes(store, result.meetingId, env, body.value, overrides.fetchImpl)
+        if (generated.ok) {
+          notesGenerated = true
+          writer = generated.mode
+          model = generated.model
+        }
+      } catch {
+        log('notes.generate', { ok: false, meetingId: result.meetingId })
+      }
+    }
+    log('sync', { ok: true, meetingId: result.meetingId, notesGenerated })
+    return json({
+      ok: true,
+      meetingId: result.meetingId,
+      clientId: result.clientId,
+      notesGenerated,
+      ...(writer ? { writer, model } : {}),
+    })
+  }
+
+  if (path === '/api/meetings/ask' && request.method === 'POST') {
+    const body = await readJson(request)
+    if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
+    const question = asString(body.value.question, 4000).trim()
+    if (!question) return json({ ok: false, reason: 'question' }, 400)
+    await store.ensureProfile(user.id)
+    let workspaceIds = []
+    const requested = typeof body.value.workspaceId === 'string' ? body.value.workspaceId : ''
+    if (!requested) {
+      const personal = await store.ensurePersonalWorkspace(user.id, user.email)
+      const memberIds = await store.memberWorkspaceIds(user.id)
+      workspaceIds = memberIds.length ? memberIds : [personal]
+    } else if (!UUID_RE.test(requested) || !(await store.isMember(user.id, requested))) {
+      return json({ ok: false, reason: 'forbidden' }, 403)
+    } else {
+      workspaceIds = [requested]
+    }
+    let citations = []
+    try {
+      citations = await store.search(workspaceIds, question, {
+        meetingId: typeof body.value.meetingId === 'string' ? body.value.meetingId : '',
+      })
+    } catch {
+      log('ask', { ok: false, reason: 'search' })
+      return json({ ok: false, reason: 'unavailable' }, 503)
+    }
+    const answer = await answerQuestion({
+      fetchImpl: overrides.fetchImpl,
+      env,
+      apiKey: body.value.apiKey,
+      question,
+      citations,
+    })
+    log('ask', { ok: true, hits: citations.length, mode: answer.mode })
+    return json({
+      ok: true,
+      text: answer.text,
+      source: answer.source,
+      mode: answer.mode,
+      model: answer.model,
+      citations,
+    })
+  }
+
+  const generate = path.match(/^\/api\/meetings\/([^/]+)\/generate$/)
+  if (generate && request.method === 'POST') {
+    const id = generate[1]
+    if (!UUID_RE.test(id)) return json({ ok: false, reason: 'not_found' }, 404)
+    const body = await readJson(request)
+    if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
+    const bundle = await store.getMeeting(id)
+    if (!bundle) return json({ ok: false, reason: 'not_found' }, 404)
+    if (!(await store.isMember(user.id, bundle.meeting.workspace_id))) {
+      return json({ ok: false, reason: 'forbidden' }, 403)
+    }
+    const generated = await generateMeetingNotes(store, id, env, body.value, overrides.fetchImpl)
+    if (!generated.ok) {
+      const status = generated.reason === 'not_ready' ? 409 : generated.reason === 'empty' ? 422 : 404
+      return json({ ok: false, reason: generated.reason }, status)
+    }
+    log('notes.generate', { ok: true, id, mode: generated.mode })
+    return json({
+      ok: true,
+      meetingId: id,
+      mode: generated.mode,
+      model: generated.model,
+      summary: generated.summary,
+    })
+  }
+
+  if (path === '/api/meetings/sync/delete' && request.method === 'POST') {
+    const body = await readJson(request)
+    if (body.error) return json({ ok: false, reason: 'invalid' }, 400)
+    const clientId = asString(body.value.clientId, 128)
+    if (!clientId) return json({ ok: false, reason: 'client' }, 400)
+    await store.ensureProfile(user.id)
+    let workspaceId = typeof body.value.workspaceId === 'string' ? body.value.workspaceId : ''
+    if (!workspaceId) workspaceId = await store.ensurePersonalWorkspace(user.id, user.email)
+    if (!UUID_RE.test(workspaceId) || !(await store.isMember(user.id, workspaceId))) {
+      return json({ ok: false, reason: 'forbidden' }, 403)
+    }
+    const meetingId = await store.deleteByClient(workspaceId, clientId)
+    log('delete', { ok: true, clientId, deleted: Boolean(meetingId) })
+    return json({ ok: true, meetingId, clientId, deleted: Boolean(meetingId) })
   }
 
   const detail = path.match(/^\/api\/meetings\/([^/]+)$/)
-  if (detail && request.method === 'GET') {
+  if (detail && (request.method === 'GET' || request.method === 'DELETE')) {
     const id = detail[1]
     if (!UUID_RE.test(id)) return json({ ok: false, reason: 'not_found' }, 404)
     const bundle = await store.getMeeting(id)
     if (!bundle) return json({ ok: false, reason: 'not_found' }, 404)
     if (!(await store.isMember(user.id, bundle.meeting.workspace_id))) {
       return json({ ok: false, reason: 'forbidden' }, 403)
+    }
+    if (request.method === 'DELETE') {
+      await store.deleteMeeting(id)
+      log('delete', { ok: true, id })
+      return json({ ok: true, meetingId: id, deleted: true })
     }
     log('get', { ok: true, id })
     return json({ ok: true, ...bundle })
